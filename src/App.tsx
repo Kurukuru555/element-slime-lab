@@ -46,7 +46,7 @@ export default function App() {
     startScreenTimer,
     pauseScreenTimer,
     resetScreenTimer,
-    extendScreenTimerOneMinute,
+    extendScreenTimer,
     setScreenTimerMinutes,
     finishScreenTimer,
     completeMission,
@@ -529,7 +529,14 @@ export default function App() {
               }}
               onPauseScreen={pauseScreenTimer}
               onResetScreen={resetScreenTimer}
-              onExtendScreenOneMin={extendScreenTimerOneMinute}
+              onExtendScreen={(minutes) => {
+                extendScreenTimer(minutes);
+                notifyParentEvent(
+                  state.familyId,
+                  `⏳ ゲーム・テレビを＋${minutes}分延長宣言！`,
+                  `キリのいいとこチケット（1回きり）で ＋${minutes}分 延長したよ`
+                );
+              }}
               onSetScreenMinutes={setScreenTimerMinutes}
               onFinishScreen={finishScreenTimer}
               onCompleteMission={completeMission}

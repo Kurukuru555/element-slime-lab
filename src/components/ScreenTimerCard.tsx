@@ -19,7 +19,7 @@ interface ScreenTimerCardProps {
   onStart: () => void;
   onPause: () => void;
   onReset: () => void;
-  onExtendOneMin: () => void;
+  onExtend: (minutes: number) => void;
   onSetMinutes: (minutes: number) => void;
   onFinish: (
     inTime: boolean,
@@ -44,7 +44,7 @@ export const ScreenTimerCard: React.FC<ScreenTimerCardProps> = ({
   onStart,
   onPause,
   onReset,
-  onExtendOneMin,
+  onExtend,
   onSetMinutes,
   onFinish,
   onNotify,
@@ -52,6 +52,8 @@ export const ScreenTimerCard: React.FC<ScreenTimerCardProps> = ({
   const [now, setNow] = useState(Date.now());
   const [showTimeEditor, setShowTimeEditor] = useState(false);
   const [customMin, setCustomMin] = useState(String(timer.limitMinutes));
+  const [showExtendPanel, setShowExtendPanel] = useState(false);
+  const [extendMinutes, setExtendMinutes] = useState(5);
   const lastAlarmStepRef = useRef(-1);
 
   useEffect(() => {
@@ -91,7 +93,8 @@ export const ScreenTimerCard: React.FC<ScreenTimerCardProps> = ({
   const ss = absSec % 60;
   const timeDisplay = `${isOvertime ? '+' : ''}${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
 
-  const totalSec = Math.max(1, timer.limitMinutes * 60);
+  const hasUsedExtension = (timer.extraMinutesUsed ?? 0) > 0;
+  const totalSec = Math.max(1, (timer.limitMinutes + (timer.extraMinutesUsed ?? 0)) * 60);
   const progressPct = isOvertime ? 0 : Math.min(100, Math.max(0, (currentRemainingSec / totalSec) * 100));
 
   const handleOpenEditor = () => {
@@ -124,7 +127,7 @@ export const ScreenTimerCard: React.FC<ScreenTimerCardProps> = ({
     }
     const inTime = !isOvertime;
     const extraUsed = timer.extraMinutesUsed ?? 0;
-    const extraNote = extraUsed > 0 ? `（キリのいいとこ＋1分 ×${extraUsed}回）` : '';
+    const extraNote = extraUsed > 0 ? `（キリのいいとこ＋${extraUsed}分宣言）` : '';
     const label = inTime
       ? `ゲーム・テレビを時間内に終了（残り${mm}分${ss}秒）${extraNote}`
       : `ゲーム・テレビ終了（${mm}分${ss}秒オーバー）${extraNote}`;
@@ -278,8 +281,8 @@ export const ScreenTimerCard: React.FC<ScreenTimerCardProps> = ({
             <span className="text-amber-300">もうすぐ時間だよ！キリのいいところで終わろう！</span>
           ) : (
             <span className="text-indigo-200/80">
-              {(timer.extraMinutesUsed ?? 0) === 0
-                ? `${timer.limitMinutes}分以内なら大ボーナス！キリのいいとこ＋1分でも特典あり！`
+              {!hasUsedExtension
+                ? `${timer.limitMinutes}分以内なら大ボーナス！1回だけ延長宣言でも特典あり！`
                 : `自分で決めた延長（+${timer.extraMinutesUsed}分）以内に「おわった！」で特典GET！`}
             </span>
           )}
@@ -350,23 +353,104 @@ export const ScreenTimerCard: React.FC<ScreenTimerCardProps> = ({
         )}
       </div>
 
-      {/* キリのいいところで終わりにする（＋1分延長）ボタン */}
+      {/* キリのいいところで終わりにする（1回きり・最大30分スライダー） */}
       {hasStarted && !isSleep && (
-        <button
-          onClick={() => {
-            onExtendOneMin();
-            const nextCount = (timer.extraMinutesUsed ?? 0) + 1;
-            onNotify(`⏳ ＋1分追加したよ！（${nextCount}回目）キリのいいところで終わろう！`);
-          }}
-          className="mt-2 w-full py-2 px-3 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/50 text-amber-200 font-black text-xs flex items-center justify-center gap-1.5 active:scale-[0.98] transition"
-        >
-          <span>⏳ キリのいいところで終わりにする！（＋1分）</span>
-          {(timer.extraMinutesUsed ?? 0) > 0 && (
-            <span className="px-1.5 py-0.5 rounded-lg bg-amber-400 text-slate-950 text-[10px] font-black">
-              +{timer.extraMinutesUsed}分中
-            </span>
+        <div className="mt-2">
+          {hasUsedExtension ? (
+            <div className="w-full py-2 px-3 rounded-2xl bg-slate-900/80 border border-slate-700/80 text-slate-400 font-black text-[11px] flex items-center justify-center gap-1.5">
+              <Lock className="w-3.5 h-3.5 text-amber-400/80 shrink-0" />
+              <span>
+                延長チケット使用済み（＋{timer.extraMinutesUsed}分宣言・これ以上は延長不可）
+              </span>
+            </div>
+          ) : !showExtendPanel ? (
+            <button
+              onClick={() => {
+                sound.playTap();
+                setExtendMinutes(5);
+                setShowExtendPanel(true);
+              }}
+              className="w-full py-2 px-3 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/50 text-amber-200 font-black text-xs flex items-center justify-center gap-1.5 active:scale-[0.98] transition"
+            >
+              <span>⏳ キリのいいところで終わりにする！（1回だけ延長OK）</span>
+            </button>
+          ) : (
+            <div className="p-3 rounded-2xl bg-slate-950/90 border border-amber-400/60 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-black text-amber-300">
+                  ⏳ キリのいいとこ宣言（1回きり・最大30分）
+                </span>
+                <span className="text-base font-black font-mono text-amber-200">
+                  ＋{extendMinutes}分
+                </span>
+              </div>
+
+              <div>
+                <input
+                  type="range"
+                  min={1}
+                  max={30}
+                  step={1}
+                  value={extendMinutes}
+                  onChange={(e) => setExtendMinutes(Number(e.target.value))}
+                  className="w-full accent-amber-400 cursor-pointer"
+                />
+                <div className="flex justify-between text-[10px] font-mono text-slate-400 mt-0.5">
+                  <span>1分</span>
+                  <span>10分</span>
+                  <span>20分</span>
+                  <span>30分</span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-5 gap-1">
+                {[3, 5, 10, 15, 30].map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => {
+                      sound.playTap();
+                      setExtendMinutes(m);
+                    }}
+                    className={`py-1 rounded-xl text-[10px] font-black border transition active:scale-95 ${
+                      extendMinutes === m
+                        ? 'bg-amber-400 text-slate-950 border-amber-300'
+                        : 'bg-slate-900 text-slate-300 border-slate-700'
+                    }`}
+                  >
+                    +{m}分
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onExtend(extendMinutes);
+                    setShowExtendPanel(false);
+                    onNotify(
+                      `⏳ ＋${extendMinutes}分 延長宣言したよ！（1回きり）この時間内に終わろう！`
+                    );
+                  }}
+                  className="flex-1 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-orange-400 text-slate-950 font-black text-xs active:scale-95 transition"
+                >
+                  ✋ あと{extendMinutes}分で終わる！（決定）
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playTap();
+                    setShowExtendPanel(false);
+                  }}
+                  className="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-slate-300 font-bold text-xs active:scale-95 transition"
+                >
+                  やめる
+                </button>
+              </div>
+            </div>
           )}
-        </button>
+        </div>
       )}
     </section>
   );

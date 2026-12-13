@@ -36,7 +36,7 @@ interface LabTabProps {
   onStartScreen: () => void;
   onPauseScreen: () => void;
   onResetScreen: () => void;
-  onExtendScreenOneMin: () => void;
+  onExtendScreen: (minutes: number) => void;
   onSetScreenMinutes: (minutes: number) => void;
   onFinishScreen: (
     inTime: boolean,
@@ -74,7 +74,7 @@ export const LabTab: React.FC<LabTabProps> = ({
   onStartScreen,
   onPauseScreen,
   onResetScreen,
-  onExtendScreenOneMin,
+  onExtendScreen,
   onSetScreenMinutes,
   onFinishScreen,
   onCompleteMission,
@@ -497,7 +497,7 @@ export const LabTab: React.FC<LabTabProps> = ({
         onStart={onStartScreen}
         onPause={onPauseScreen}
         onReset={onResetScreen}
-        onExtendOneMin={onExtendScreenOneMin}
+        onExtend={onExtendScreen}
         onSetMinutes={onSetScreenMinutes}
         onFinish={onFinishScreen}
         onNotify={onNotify}

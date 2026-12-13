@@ -377,15 +377,19 @@ export function useGameState() {
     sound.playTap();
   }, []);
 
-  const extendScreenTimerOneMinute = useCallback(() => {
-    setState((prev) => ({
-      ...prev,
-      screenTimer: {
-        ...prev.screenTimer,
-        remainingSec: prev.screenTimer.remainingSec + 60,
-        extraMinutesUsed: (prev.screenTimer.extraMinutesUsed ?? 0) + 1,
-      },
-    }));
+  const extendScreenTimer = useCallback((minutes: number) => {
+    const safeMin = Math.min(30, Math.max(1, Math.round(minutes)));
+    setState((prev) => {
+      if ((prev.screenTimer.extraMinutesUsed ?? 0) > 0) return prev;
+      return {
+        ...prev,
+        screenTimer: {
+          ...prev.screenTimer,
+          remainingSec: prev.screenTimer.remainingSec + safeMin * 60,
+          extraMinutesUsed: safeMin,
+        },
+      };
+    });
     sound.playSelectElement();
   }, []);
 
@@ -1012,7 +1016,7 @@ export function useGameState() {
     startScreenTimer,
     pauseScreenTimer,
     resetScreenTimer,
-    extendScreenTimerOneMinute,
+    extendScreenTimer,
     setScreenTimerMinutes,
     finishScreenTimer,
     completeMission,

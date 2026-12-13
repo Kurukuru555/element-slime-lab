@@ -121,7 +121,7 @@ const PAGES = [
         <div className="p-3 rounded-2xl bg-indigo-500/15 border border-indigo-400/45">
           <div className="font-black text-indigo-200">🎮 ゲーム・テレビタイマーのコツ</div>
           <p className="text-slate-100 mt-0.5 leading-relaxed">
-            30分以内に「おわった！」なら<strong>大ボーナス！</strong>どうしてもキリのいい所まで続けたいときは<strong>「＋1分」</strong>を押して、自分で決めた時間で終わればちゃんと特典ゲット！
+            30分以内に「おわった！」なら<strong>大ボーナス！</strong>どうしてもキリのいい所まで続けたいときは<strong>1回だけ最大30分まで延長宣言</strong>できて、自分で決めた時間で終わればちゃんと特典ゲット！
           </p>
         </div>
       </div>
