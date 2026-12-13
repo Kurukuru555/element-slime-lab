@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ShieldCheck,
   CheckCircle2,
@@ -93,6 +93,19 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
   const [subscribingPush, setSubscribingPush] = useState(false);
   const [chatInput, setChatInput] = useState('');
   const [sendingChat, setSendingChat] = useState(false);
+  const chatScrollRef = useRef<HTMLDivElement | null>(null);
+
+  const lastChatMsgId =
+    familyData?.messages && familyData.messages.length > 0
+      ? familyData.messages[familyData.messages.length - 1].id
+      : '';
+
+  useEffect(() => {
+    const el = chatScrollRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [lastChatMsgId, verifiedPin]);
 
   const handleSendChat = async (textOverride?: string) => {
     if (!verifiedPin || sendingChat) return;
@@ -938,7 +951,7 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
 
               {/* 簡易チャット */}
               <div className="rounded-2xl bg-slate-950/85 border border-slate-800 p-2.5 space-y-2">
-                <div className="max-h-52 overflow-y-auto space-y-1.5 pr-1">
+                <div ref={chatScrollRef} className="max-h-52 overflow-y-auto space-y-1.5 pr-1">
                   {(familyData?.messages ?? []).length === 0 ? (
                     <p className="text-[11px] text-slate-500 text-center py-3">
                       まだメッセージはありません。子どもとひとこと会話できるよ💬

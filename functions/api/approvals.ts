@@ -138,7 +138,7 @@ function toPublicFamilyResponse(data: FamilyData, vapidPublicKey: string) {
     customMissions: data.customMissions ?? null,
     vapidPublicKey,
     requests: data.requests,
-    messages: data.messages ?? [],
+    messages: (data.messages ?? []).slice(-20),
     updatedAt: data.updatedAt,
   };
 }
@@ -493,7 +493,7 @@ export async function onRequest(context: {
     };
 
     const prevMessages = Array.isArray(data.messages) ? data.messages : [];
-    data.messages = [...prevMessages, newMsg].slice(-50);
+    data.messages = [...prevMessages, newMsg].slice(-20);
     data.updatedAt = Date.now();
 
     const targetSubs = senderRole === 'parent' ? data.childPushSubs : data.parentPushSubs;

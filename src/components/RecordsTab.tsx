@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Trophy, Award, BarChart3, GraduationCap, Gift, MessageCircle, Send, RefreshCw } from 'lucide-react';
 import { GameState } from '../types/game';
 import { ACHIEVEMENTS } from '../data/labData';
@@ -30,6 +30,17 @@ export const RecordsTab: React.FC<RecordsTabProps> = ({
 }) => {
   const [chatInput, setChatInput] = useState('');
   const [sendingChat, setSendingChat] = useState(false);
+  const chatScrollRef = useRef<HTMLDivElement | null>(null);
+
+  const lastChatMsgId =
+    remoteMessages.length > 0 ? remoteMessages[remoteMessages.length - 1].id : '';
+
+  useEffect(() => {
+    const el = chatScrollRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [lastChatMsgId]);
 
   const handleSendChat = async (textOverride?: string) => {
     if (sendingChat) return;
@@ -111,7 +122,7 @@ export const RecordsTab: React.FC<RecordsTabProps> = ({
 
         {/* チャット欄 */}
         <div className="rounded-2xl bg-slate-950/85 border border-slate-800 p-2.5 space-y-2">
-          <div className="max-h-48 overflow-y-auto space-y-1.5 pr-1">
+          <div ref={chatScrollRef} className="max-h-48 overflow-y-auto space-y-1.5 pr-1">
             {remoteMessages.length === 0 ? (
               <p className="text-[11px] text-slate-500 text-center py-3">
                 おうちの人へひとことメッセージを送れるよ💬
