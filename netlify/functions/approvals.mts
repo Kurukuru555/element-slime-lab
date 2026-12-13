@@ -1,10 +1,6 @@
 import type { Config, Context } from '@netlify/functions';
 import { getStore } from '@netlify/blobs';
-import { createRequire } from 'node:module';
-import type * as WebPushType from 'web-push';
-
-const require = createRequire(import.meta.url);
-const webpush = require('web-push') as typeof WebPushType;
+import * as webpush from 'web-push';
 
 type RequestKind = 'mission' | 'study' | 'screen' | 'test';
 type RequestStatus = 'pending' | 'approved' | 'rejected' | 'claimed';
