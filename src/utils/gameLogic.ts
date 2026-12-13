@@ -108,7 +108,7 @@ export function getDailyHotRecipeIds(): string[] {
 }
 
 export function getIsotopeChance(microscopeLevel: number): number {
-  return Math.min(0.25, 0.05 + microscopeLevel * 0.02);
+  return Math.min(0.18, 0.03 + microscopeLevel * 0.015);
 }
 
 export interface PriceBreakdown {
@@ -126,13 +126,14 @@ export function calculateSellPrice(
   dailyHotIds: string[],
   season: SeasonBonus
 ): PriceBreakdown {
-  let mult = 1.0;
+  // コツコツ1年間遊べるじっくりバランス係数 (0.45)
+  let mult = 0.45;
 
-  // 黄金けんび鏡: +8% per level
-  mult *= 1 + facilities.microscope * 0.08;
+  // 黄金けんび鏡: +5% per level
+  mult *= 1 + facilities.microscope * 0.05;
 
-  // 宇宙ラボ拡張: +25% per level
-  mult *= 1 + facilities.spaceLab * 0.25;
+  // 宇宙ラボ拡張: +15% per level
+  mult *= 1 + facilities.spaceLab * 0.15;
 
   // キラキラ同位体: 2.5倍
   if (item.isIsotope) {
@@ -199,13 +200,14 @@ export function rollMissionElements(
   synthesizerLevel: number,
   timeMultiplier: number
 ): Partial<Record<ElementId, number>> {
-  const totalCount = Math.max(1, Math.round((baseCount + synthesizerLevel) * timeMultiplier));
+  const synthBonus = Math.floor(synthesizerLevel / 2);
+  const totalCount = Math.max(1, Math.round((baseCount + synthBonus) * timeMultiplier));
   const result: Partial<Record<ElementId, number>> = {};
 
   for (let i = 0; i < totalCount; i++) {
-    // Synthesizer Lv.5+ gives a 25% chance per drop to get an intermediate element
+    // Synthesizer Lv.5+ gives a 20% chance per drop to get an intermediate element
     const pool =
-      synthesizerLevel >= 5 && Math.random() < 0.25 ? INTERMEDIATE_ELEMENTS : BASIC_ELEMENTS;
+      synthesizerLevel >= 5 && Math.random() < 0.2 ? INTERMEDIATE_ELEMENTS : BASIC_ELEMENTS;
     const picked = pickRandom(pool);
     result[picked] = (result[picked] ?? 0) + 1;
   }

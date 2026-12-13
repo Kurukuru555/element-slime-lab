@@ -244,8 +244,8 @@ export const ELEMENT_LIST: ElementMaster[] = RAW_ELEMENTS.map((raw) => {
     tier === 'basic'
       ? null
       : tier === 'intermediate'
-      ? Math.max(1500, Math.round((rawShopPrice * 4.5) / 100) * 100)
-      : Math.max(4500, Math.round((rawShopPrice * 3.2) / 100) * 100);
+      ? Math.max(3500, Math.round((rawShopPrice * 9.5) / 100) * 100)
+      : Math.max(10000, Math.round((rawShopPrice * 7.5) / 100) * 100);
 
   return {
     id: symbol,

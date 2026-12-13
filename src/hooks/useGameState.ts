@@ -33,21 +33,19 @@ function createInitialElements(): Record<ElementId, number> {
   ELEMENT_LIST.forEach((el) => {
     map[el.id] = 0;
   });
-  map.H = 3;
-  map.C = 2;
-  map.N = 1;
-  map.O = 3;
-  map.Fe = 2;
+  map.H = 2;
+  map.O = 2;
+  map.C = 1;
   return map;
 }
 
 export function createInitialState(): GameState {
   return {
-    gold: 200,
+    gold: 50,
     totalGoldEarned: 0,
     xp: 0,
     elements: createInitialElements(),
-    discoveredElements: ['H', 'C', 'N', 'O', 'Fe'],
+    discoveredElements: ['H', 'O', 'C'],
     inventory: [],
     discoveredRecipes: {},
     facilities: {
@@ -757,7 +755,7 @@ export function useGameState() {
 
   const rollElementGacha = useCallback(
     (tier: 'intermediate' | 'rare'): { elementId: ElementId; isNew: boolean } | null => {
-      const cost = tier === 'rare' ? 3200 : 1200;
+      const cost = tier === 'rare' ? 8000 : 3000;
       if (state.gold < cost) {
         sound.playError();
         return null;

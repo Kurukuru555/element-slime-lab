@@ -322,7 +322,7 @@ export const ShopTab: React.FC<ShopTabProps> = ({
                 onClick={() => {
                   const res = onRollGacha('intermediate');
                   if (!res) {
-                    onNotify('Gがたりないよ！（1,200 G 必要）');
+                    onNotify('Gがたりないよ！（3,000 G 必要）');
                     return;
                   }
                   const el = ELEMENTS[res.elementId];
@@ -335,13 +335,13 @@ export const ShopTab: React.FC<ShopTabProps> = ({
               >
                 <div className="text-xs font-black text-white">🎲 中級ガチャ</div>
                 <div className="text-[10px] text-cyan-200 mt-0.5">Li・Ti・Ga・Biなど</div>
-                <div className="mt-1.5 text-xs font-black text-amber-300 tabular-nums">1,200 G</div>
+                <div className="mt-1.5 text-xs font-black text-amber-300 tabular-nums">3,000 G</div>
               </button>
               <button
                 onClick={() => {
                   const res = onRollGacha('rare');
                   if (!res) {
-                    onNotify('Gがたりないよ！（3,200 G 必要）');
+                    onNotify('Gがたりないよ！（8,000 G 必要）');
                     return;
                   }
                   const el = ELEMENTS[res.elementId];
@@ -354,7 +354,7 @@ export const ShopTab: React.FC<ShopTabProps> = ({
               >
                 <div className="text-xs font-black text-white">🌟 超レアガチャ</div>
                 <div className="text-[10px] text-fuchsia-200 mt-0.5">Au・U・Nh・Ogなど</div>
-                <div className="mt-1.5 text-xs font-black text-amber-300 tabular-nums">3,200 G</div>
+                <div className="mt-1.5 text-xs font-black text-amber-300 tabular-nums">8,000 G</div>
               </button>
             </div>
           </div>
