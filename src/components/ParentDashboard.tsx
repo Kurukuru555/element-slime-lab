@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { MissionMaster } from '../types/game';
 import { DAILY_MISSIONS } from '../data/labData';
+import { APP_VERSION } from '../version';
 import {
   decideRemoteApproval,
   fetchFamilyState,
@@ -354,7 +355,12 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
               <ShieldCheck className="w-6 h-6" />
             </div>
             <div>
-              <h1 className="text-base font-black text-white">スライム研究所・おや画面</h1>
+              <h1 className="text-base font-black text-white flex items-center gap-1.5">
+                スライム研究所・おや画面
+                <span className="text-[10px] font-mono text-slate-400 font-normal">
+                  {APP_VERSION}
+                </span>
+              </h1>
               <p className="text-[11px] text-amber-200/80 font-mono">家族コード：{familyId}</p>
             </div>
           </div>

@@ -2,6 +2,7 @@ import React from 'react';
 import { Volume2, VolumeX, Sparkles, Clock, AlertTriangle, Lock, Unlock, Bell, HelpCircle } from 'lucide-react';
 import { TimeMultiplierInfo, getCurrentSeasonBonus, getLabRank } from '../utils/gameLogic';
 import { GameState } from '../types/game';
+import { APP_VERSION } from '../version';
 
 interface HeaderProps {
   state: GameState;
@@ -43,6 +44,7 @@ export const Header: React.FC<HeaderProps> = ({
               <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-400/30">
                 Lv.{rank.current.level}
               </span>
+              <span className="text-[9px] font-mono text-slate-400">{APP_VERSION}</span>
             </h1>
             <p className="text-[11px] text-cyan-200/80 truncate">
               {rank.current.badge} {rank.current.title}
