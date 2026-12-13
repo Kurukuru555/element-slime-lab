@@ -1,0 +1,337 @@
+import React, { useMemo, useState } from 'react';
+import { Coins, TrendingUp, Wrench, ShoppingBag, Sparkles, Flame } from 'lucide-react';
+import { ElementId, FacilityId, GameState } from '../types/game';
+import { ELEMENT_LIST } from '../data/elements';
+import { FACILITIES, getFacilityUpgradeCost } from '../data/labData';
+import { RECIPE_BY_ID } from '../data/recipes';
+import {
+  calculateSellPrice,
+  getCurrentSeasonBonus,
+  getDailyHotRecipeIds,
+} from '../utils/gameLogic';
+
+interface ShopTabProps {
+  state: GameState;
+  onSellItem: (uid: string) => number;
+  onSellAll: () => { totalEarned: number; count: number };
+  onUpgradeFacility: (id: FacilityId) => boolean;
+  onBuyElement: (id: ElementId, qty?: number) => boolean;
+  onNotify: (msg: string) => void;
+}
+
+export const ShopTab: React.FC<ShopTabProps> = ({
+  state,
+  onSellItem,
+  onSellAll,
+  onUpgradeFacility,
+  onBuyElement,
+  onNotify,
+}) => {
+  const [subTab, setSubTab] = useState<'sell' | 'facilities' | 'elements'>('sell');
+  const dailyHotIds = useMemo(() => getDailyHotRecipeIds(), []);
+  const season = useMemo(() => getCurrentSeasonBonus(), []);
+
+  const totalInventoryValue = useMemo(() => {
+    return state.inventory.reduce((sum, item) => {
+      const { finalPrice } = calculateSellPrice(
+        item,
+        state.facilities,
+        state.isDusty,
+        dailyHotIds,
+        season
+      );
+      return sum + finalPrice;
+    }, 0);
+  }, [state.inventory, state.facilities, state.isDusty, dailyHotIds, season]);
+
+  return (
+    <div className="px-3 pt-3 space-y-3">
+      {/* 日替わり高値買取＆月替わりボーナスバナー */}
+      <div className="rounded-2xl p-3 bg-gradient-to-r from-amber-500/15 via-fuchsia-500/15 to-cyan-500/15 border border-amber-400/35 space-y-1.5">
+        <div className="flex items-center gap-1.5 text-xs font-black text-amber-300">
+          <Flame className="w-4 h-4" />
+          本日の高値買取（売値 1.5倍！）
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {dailyHotIds.map((rid) => {
+            const r = RECIPE_BY_ID[rid];
+            if (!r) return null;
+            return (
+              <span
+                key={rid}
+                className="px-2 py-1 rounded-xl bg-slate-950/80 border border-amber-400/40 text-xs font-bold text-white flex items-center gap-1"
+              >
+                <span>{r.emoji}</span>
+                <span>{r.name}</span>
+              </span>
+            );
+          })}
+        </div>
+        <div className="text-[11px] text-fuchsia-200 flex items-center gap-1 pt-0.5">
+          <span>{season.emoji}</span>
+          <span>
+            <strong>{season.month}月シーズン：</strong>
+            {season.description}
+          </span>
+        </div>
+      </div>
+
+      {/* サブタブ切替 */}
+      <div className="grid grid-cols-3 gap-1.5 bg-slate-900/90 p-1 rounded-2xl border border-slate-800">
+        <button
+          onClick={() => setSubTab('sell')}
+          className={`py-2 rounded-xl text-xs font-black flex items-center justify-center gap-1 transition ${
+            subTab === 'sell'
+              ? 'bg-amber-400 text-slate-950 shadow'
+              : 'text-slate-300 hover:text-white'
+          }`}
+        >
+          <Coins className="w-3.5 h-3.5" />
+          出荷 ({state.inventory.length})
+        </button>
+        <button
+          onClick={() => setSubTab('facilities')}
+          className={`py-2 rounded-xl text-xs font-black flex items-center justify-center gap-1 transition ${
+            subTab === 'facilities'
+              ? 'bg-cyan-400 text-slate-950 shadow'
+              : 'text-slate-300 hover:text-white'
+          }`}
+        >
+          <Wrench className="w-3.5 h-3.5" />
+          設備強化
+        </button>
+        <button
+          onClick={() => setSubTab('elements')}
+          className={`py-2 rounded-xl text-xs font-black flex items-center justify-center gap-1 transition ${
+            subTab === 'elements'
+              ? 'bg-fuchsia-400 text-slate-950 shadow'
+              : 'text-slate-300 hover:text-white'
+          }`}
+        >
+          <ShoppingBag className="w-3.5 h-3.5" />
+          元素購入
+        </button>
+      </div>
+
+      {/* 出荷（売却）リスト */}
+      {subTab === 'sell' && (
+        <div className="space-y-2.5">
+          {state.inventory.length > 0 && (
+            <button
+              onClick={() => {
+                const { totalEarned, count } = onSellAll();
+                if (count > 0) {
+                  onNotify(`${count}体まとめて出荷！ +${totalEarned.toLocaleString()} G ゲット！`);
+                }
+              }}
+              className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-400 text-slate-950 font-black text-sm flex items-center justify-between shadow-lg shadow-amber-500/25 active:scale-[0.98] transition"
+            >
+              <span className="flex items-center gap-1.5">
+                <TrendingUp className="w-4 h-4" />
+                ぜんぶまとめて出荷する（{state.inventory.length}体）
+              </span>
+              <span className="tabular-nums">+{totalInventoryValue.toLocaleString()} G</span>
+            </button>
+          )}
+
+          {state.inventory.length === 0 ? (
+            <div className="rounded-2xl p-8 bg-slate-900/80 border border-slate-800 text-center space-y-2">
+              <div className="text-4xl">📦</div>
+              <p className="text-sm font-bold text-slate-200">出荷できるスライムがまだいないよ</p>
+              <p className="text-xs text-slate-400">
+                「実験室」タブで元素を2つ混ぜて、新しいスライムやメカを生み出そう！
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {state.inventory.map((item) => {
+                const priceInfo = calculateSellPrice(
+                  item,
+                  state.facilities,
+                  state.isDusty,
+                  dailyHotIds,
+                  season
+                );
+                return (
+                  <div
+                    key={item.uid}
+                    className={`p-3 rounded-2xl border flex items-center justify-between gap-2.5 ${
+                      item.isIsotope
+                        ? 'holo-card border-yellow-300/70'
+                        : 'bg-slate-900/90 border-slate-700/80'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-12 h-12 rounded-xl bg-slate-950/80 border border-slate-700 flex items-center justify-center text-2xl shrink-0">
+                        {item.emoji}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-black text-white truncate flex items-center gap-1">
+                          {item.isIsotope && <Sparkles className="w-3.5 h-3.5 text-yellow-300 shrink-0" />}
+                          <span className="truncate">{item.name}</span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1 mt-1">
+                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-950 text-cyan-300">
+                            {item.formula}
+                          </span>
+                          {priceInfo.isIsotope && (
+                            <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-yellow-400/25 text-yellow-200">
+                              キラ2.5x
+                            </span>
+                          )}
+                          {priceInfo.isHotDeal && (
+                            <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-amber-500/30 text-amber-200">
+                              高値1.5x
+                            </span>
+                          )}
+                          {priceInfo.isSeasonBoosted && (
+                            <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-fuchsia-500/30 text-fuchsia-200">
+                              季節1.2x
+                            </span>
+                          )}
+                          {priceInfo.isDusty && (
+                            <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-rose-500/30 text-rose-200">
+                              ホコリ-20%
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <button
+                      onClick={() => {
+                        const earned = onSellItem(item.uid);
+                        if (earned > 0) {
+                          onNotify(`${item.name} を ${earned.toLocaleString()} G で出荷したよ！`);
+                        }
+                      }}
+                      className="shrink-0 px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs tabular-nums active:scale-95 transition"
+                    >
+                      {priceInfo.finalPrice.toLocaleString()} G
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 設備アップグレード */}
+      {subTab === 'facilities' && (
+        <div className="space-y-2.5">
+          {FACILITIES.map((fac) => {
+            const lv = state.facilities[fac.id];
+            const isMax = lv >= fac.maxLevel;
+            const cost = getFacilityUpgradeCost(fac, lv);
+            const canAfford = state.gold >= cost;
+
+            return (
+              <div
+                key={fac.id}
+                className="p-3.5 rounded-2xl bg-slate-900/90 border border-slate-700/80 space-y-2"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <div
+                      className={`w-11 h-11 rounded-2xl bg-gradient-to-br ${fac.accentColor} flex items-center justify-center text-2xl shadow-md shrink-0`}
+                    >
+                      {fac.emoji}
+                    </div>
+                    <div>
+                      <div className="text-sm font-black text-white flex items-center gap-1.5">
+                        {fac.name}
+                        <span className="text-[11px] font-mono px-1.5 py-0.5 rounded-lg bg-slate-800 text-cyan-300">
+                          Lv.{lv}/{fac.maxLevel}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-300 mt-0.5 leading-snug">
+                        {fac.description}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-800">
+                  <span className="text-[11px] font-bold text-cyan-300">
+                    現在：{fac.effectSummary(lv)}
+                  </span>
+                  <button
+                    onClick={() => {
+                      if (onUpgradeFacility(fac.id)) {
+                        onNotify(`${fac.name} が Lv.${lv + 1} にパワーアップ！`);
+                      } else {
+                        onNotify('G（お金）がたりないよ！スライムを出荷して貯めよう');
+                      }
+                    }}
+                    disabled={isMax}
+                    className={`shrink-0 px-3.5 py-2 rounded-xl text-xs font-black tabular-nums transition active:scale-95 ${
+                      isMax
+                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                        : canAfford
+                        ? 'bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 shadow'
+                        : 'bg-slate-800 text-slate-400 border border-slate-700'
+                    }`}
+                  >
+                    {isMax ? 'MAX!' : `強化 ${cost.toLocaleString()} G`}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* レア元素ショップ */}
+      {subTab === 'elements' && (
+        <div className="grid grid-cols-2 gap-2">
+          {ELEMENT_LIST.map((el) => {
+            if (!el.shopPrice) return null;
+            const canAfford = state.gold >= el.shopPrice;
+            const owned = state.elements[el.id] ?? 0;
+
+            return (
+              <div
+                key={el.id}
+                className={`p-3 rounded-2xl border bg-gradient-to-b ${el.bgGradient} ${el.borderColor} flex flex-col justify-between gap-2`}
+              >
+                <div className="flex items-start justify-between">
+                  <div>
+                    <div className="text-[10px] font-mono text-slate-300">
+                      No.{el.atomicNumber} ・ {el.categoryLabel}
+                    </div>
+                    <div className="text-base font-black text-white flex items-center gap-1">
+                      <span>{el.icon}</span>
+                      <span>{el.symbol}</span>
+                      <span className="text-xs font-bold text-slate-200">{el.name}</span>
+                    </div>
+                  </div>
+                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-lg bg-slate-950/75 text-cyan-200">
+                    所持 {owned}
+                  </span>
+                </div>
+
+                <button
+                  onClick={() => {
+                    if (onBuyElement(el.id, 1)) {
+                      onNotify(`${el.icon} ${el.name}(${el.symbol}) を1個ゲット！`);
+                    } else {
+                      onNotify('Gがたりないよ！');
+                    }
+                  }}
+                  className={`w-full py-2 rounded-xl text-xs font-black tabular-nums transition active:scale-95 ${
+                    canAfford
+                      ? 'bg-slate-950/90 hover:bg-slate-900 text-amber-300 border border-amber-400/50'
+                      : 'bg-slate-950/50 text-slate-500 border border-slate-800'
+                  }`}
+                >
+                  買う {el.shopPrice.toLocaleString()} G
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};

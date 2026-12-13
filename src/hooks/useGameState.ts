@@ -1,0 +1,513 @@
+import { useCallback, useEffect, useState } from 'react';
+import {
+  ElementId,
+  FacilityId,
+  GameState,
+  InventoryItem,
+  RecipeItem,
+  TestSubject,
+} from '../types/game';
+import { ELEMENT_LIST, ELEMENTS } from '../data/elements';
+import { ACHIEVEMENTS, FACILITIES, getFacilityUpgradeCost } from '../data/labData';
+import { resolveRecipe } from '../data/recipes';
+import {
+  calculateSellPrice,
+  getCurrentSeasonBonus,
+  getDailyHotRecipeIds,
+  getIsotopeChance,
+  getTodayKey,
+  isDustyByTimestamp,
+  rollMissionElements,
+  rollTestRewards,
+  TestRewardResult,
+} from '../utils/gameLogic';
+import { sound } from '../utils/sound';
+
+const STORAGE_KEY = 'slime_lab_save_v1';
+
+function createInitialElements(): Record<ElementId, number> {
+  return {
+    H: 3,
+    He: 0,
+    C: 2,
+    N: 1,
+    O: 3,
+    Ne: 0,
+    Na: 0,
+    Al: 0,
+    Si: 0,
+    Cl: 0,
+    Fe: 2,
+    Cu: 0,
+    Ag: 0,
+    Au: 0,
+  };
+}
+
+export function createInitialState(): GameState {
+  return {
+    gold: 200,
+    totalGoldEarned: 0,
+    xp: 0,
+    elements: createInitialElements(),
+    discoveredElements: ['H', 'C', 'N', 'O', 'Fe'],
+    inventory: [],
+    discoveredRecipes: {},
+    facilities: {
+      microscope: 0,
+      synthesizer: 0,
+      press: 0,
+      spaceLab: 0,
+    },
+    claimedAchievements: [],
+    lastExperimentAt: null,
+    isDusty: false,
+    stats: {
+      totalExperiments: 0,
+      totalMissions: 0,
+      totalSold: 0,
+      perfectScores: 0,
+      totalTests: 0,
+      isotopesFound: 0,
+      diamondsFound: 0,
+    },
+    missionLogDate: getTodayKey(),
+    completedMissionsToday: [],
+    testHistory: [],
+    soundMuted: false,
+  };
+}
+
+function loadState(): GameState {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return createInitialState();
+    const parsed = JSON.parse(raw) as Partial<GameState>;
+    const base = createInitialState();
+    const merged: GameState = {
+      ...base,
+      ...parsed,
+      elements: { ...base.elements, ...(parsed.elements ?? {}) },
+      facilities: { ...base.facilities, ...(parsed.facilities ?? {}) },
+      stats: { ...base.stats, ...(parsed.stats ?? {}) },
+    };
+
+    // Reset daily missions if date changed
+    const today = getTodayKey();
+    if (merged.missionLogDate !== today) {
+      merged.missionLogDate = today;
+      merged.completedMissionsToday = [];
+    }
+
+    // Check 48h dust penalty
+    if (isDustyByTimestamp(merged.lastExperimentAt)) {
+      merged.isDusty = true;
+    }
+
+    sound.muted = merged.soundMuted;
+    return merged;
+  } catch {
+    return createInitialState();
+  }
+}
+
+export interface SynthesisOutcome {
+  item: InventoryItem;
+  recipe: RecipeItem;
+  isNewDiscovery: boolean;
+  isNewIsotopeDiscovery: boolean;
+  wasHighPressureUpgrade: boolean;
+  xpGained: number;
+}
+
+export function useGameState() {
+  const [state, setState] = useState<GameState>(() => loadState());
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [state]);
+
+  useEffect(() => {
+    sound.muted = state.soundMuted;
+  }, [state.soundMuted]);
+
+  const toggleMute = useCallback(() => {
+    setState((prev) => {
+      const nextMuted = !prev.soundMuted;
+      sound.muted = nextMuted;
+      if (!nextMuted) sound.playTap();
+      return { ...prev, soundMuted: nextMuted };
+    });
+  }, []);
+
+  const completeMission = useCallback(
+    (missionId: string, baseCount: number, xpReward: number, timeMultiplier: number) => {
+      const gained = rollMissionElements(baseCount, state.facilities.synthesizer, timeMultiplier);
+      const xpGained = Math.max(5, Math.round(xpReward * timeMultiplier));
+      const wasDusty = state.isDusty;
+
+      setState((prev) => {
+        const nextElements = { ...prev.elements };
+        const nextDiscovered = new Set(prev.discoveredElements);
+        (Object.entries(gained) as [ElementId, number][]).forEach(([id, count]) => {
+          nextElements[id] = (nextElements[id] ?? 0) + count;
+          nextDiscovered.add(id);
+        });
+
+        const today = getTodayKey();
+        const completedToday =
+          prev.missionLogDate === today ? [...prev.completedMissionsToday] : [];
+        if (!completedToday.includes(missionId)) {
+          completedToday.push(missionId);
+        }
+
+        return {
+          ...prev,
+          elements: nextElements,
+          discoveredElements: Array.from(nextDiscovered),
+          xp: prev.xp + xpGained,
+          isDusty: false, // 掃除完了でホコリ解除
+          missionLogDate: today,
+          completedMissionsToday: completedToday,
+          stats: {
+            ...prev.stats,
+            totalMissions: prev.stats.totalMissions + 1,
+          },
+        };
+      });
+
+      sound.playSynthesisSuccess();
+      return { gained, xpGained, cleanedDust: wasDusty };
+    },
+    [state.facilities.synthesizer, state.isDusty]
+  );
+
+  const submitTestScore = useCallback(
+    (subject: TestSubject, score: number, timeMultiplier: number): TestRewardResult => {
+      const reward = rollTestRewards(score, timeMultiplier);
+
+      const summary =
+        Object.keys(reward.elements).length > 0
+          ? (Object.entries(reward.elements) as [ElementId, number][])
+              .map(([id, c]) => `${ELEMENTS[id].symbol}×${c}`)
+              .join(' ')
+          : 'アイテムなし（次は80点以上！）';
+
+      setState((prev) => {
+        const nextElements = { ...prev.elements };
+        const nextDiscovered = new Set(prev.discoveredElements);
+        (Object.entries(reward.elements) as [ElementId, number][]).forEach(([id, count]) => {
+          nextElements[id] = (nextElements[id] ?? 0) + count;
+          nextDiscovered.add(id);
+        });
+
+        return {
+          ...prev,
+          elements: nextElements,
+          discoveredElements: Array.from(nextDiscovered),
+          xp: prev.xp + reward.xp,
+          stats: {
+            ...prev.stats,
+            totalTests: prev.stats.totalTests + 1,
+            perfectScores: prev.stats.perfectScores + (score === 100 ? 1 : 0),
+          },
+          testHistory: [
+            {
+              id: `test_${Date.now()}`,
+              date: getTodayKey(),
+              subject,
+              score,
+              rewardSummary: summary,
+            },
+            ...prev.testHistory,
+          ].slice(0, 30),
+        };
+      });
+
+      if (reward.tier === 'perfect') {
+        sound.playPerfectScoreFanfare();
+      } else if (reward.tier === 'retry') {
+        sound.playError();
+      } else {
+        sound.playSynthesisSuccess();
+      }
+
+      return reward;
+    },
+    []
+  );
+
+  const synthesize = useCallback(
+    (elA: ElementId, elB: ElementId, timeMultiplier: number): SynthesisOutcome | null => {
+      // Check element availability
+      if (elA === elB) {
+        if ((state.elements[elA] ?? 0) < 2) return null;
+      } else {
+        if ((state.elements[elA] ?? 0) < 1 || (state.elements[elB] ?? 0) < 1) return null;
+      }
+
+      const { recipe, wasHighPressureUpgrade } = resolveRecipe(elA, elB, state.facilities.press);
+      const isotopeChance = getIsotopeChance(state.facilities.microscope);
+      const isIsotope = Math.random() < isotopeChance;
+
+      const prevEntry = state.discoveredRecipes[recipe.id];
+      const isNewDiscovery = !recipe.isComposite && !prevEntry;
+      const isNewIsotopeDiscovery = !recipe.isComposite && isIsotope && !(prevEntry?.isotope);
+
+      const xpGained = Math.max(
+        10,
+        Math.round((20 + recipe.rarity * 12 + (isIsotope ? 30 : 0)) * Math.max(1, timeMultiplier))
+      );
+
+      const newItem: InventoryItem = {
+        uid: `item_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        recipeId: recipe.id,
+        name: recipe.name,
+        formula: recipe.formula,
+        emoji: recipe.emoji,
+        basePrice: recipe.basePrice,
+        rarity: recipe.rarity,
+        primaryElement: recipe.primaryElement,
+        isIsotope,
+        isComposite: recipe.isComposite,
+        scienceNote: recipe.scienceNote,
+        createdAt: Date.now(),
+      };
+
+      setState((prev) => {
+        const nextElements = { ...prev.elements };
+        nextElements[elA] = Math.max(0, (nextElements[elA] ?? 0) - 1);
+        nextElements[elB] = Math.max(0, (nextElements[elB] ?? 0) - 1);
+
+        const nextDiscoveredRecipes = { ...prev.discoveredRecipes };
+        if (!recipe.isComposite) {
+          const existing = nextDiscoveredRecipes[recipe.id] ?? { normal: false, isotope: false };
+          nextDiscoveredRecipes[recipe.id] = {
+            normal: existing.normal || !isIsotope,
+            isotope: existing.isotope || isIsotope,
+          };
+        }
+
+        return {
+          ...prev,
+          elements: nextElements,
+          inventory: [newItem, ...prev.inventory],
+          discoveredRecipes: nextDiscoveredRecipes,
+          xp: prev.xp + xpGained,
+          lastExperimentAt: Date.now(),
+          stats: {
+            ...prev.stats,
+            totalExperiments: prev.stats.totalExperiments + 1,
+            isotopesFound: prev.stats.isotopesFound + (isIsotope ? 1 : 0),
+            diamondsFound: prev.stats.diamondsFound + (recipe.id === 'diamond_golem' ? 1 : 0),
+          },
+        };
+      });
+
+      if (isIsotope || wasHighPressureUpgrade || recipe.rarity >= 5) {
+        sound.playIsotopeFanfare();
+      } else {
+        sound.playSynthesisSuccess();
+      }
+
+      return {
+        item: newItem,
+        recipe,
+        isNewDiscovery,
+        isNewIsotopeDiscovery,
+        wasHighPressureUpgrade,
+        xpGained,
+      };
+    },
+    [state.elements, state.facilities.microscope, state.facilities.press, state.discoveredRecipes]
+  );
+
+  const sellItem = useCallback((uid: string) => {
+    const dailyHot = getDailyHotRecipeIds();
+    const season = getCurrentSeasonBonus();
+    let earned = 0;
+
+    setState((prev) => {
+      const target = prev.inventory.find((it) => it.uid === uid);
+      if (!target) return prev;
+      const { finalPrice } = calculateSellPrice(target, prev.facilities, prev.isDusty, dailyHot, season);
+      earned = finalPrice;
+      return {
+        ...prev,
+        gold: prev.gold + finalPrice,
+        totalGoldEarned: prev.totalGoldEarned + finalPrice,
+        inventory: prev.inventory.filter((it) => it.uid !== uid),
+        stats: {
+          ...prev.stats,
+          totalSold: prev.stats.totalSold + 1,
+        },
+      };
+    });
+
+    sound.playCoin();
+    return earned;
+  }, []);
+
+  const sellAllItems = useCallback(() => {
+    const dailyHot = getDailyHotRecipeIds();
+    const season = getCurrentSeasonBonus();
+    let totalEarned = 0;
+    let count = 0;
+
+    setState((prev) => {
+      if (prev.inventory.length === 0) return prev;
+      count = prev.inventory.length;
+      totalEarned = prev.inventory.reduce((sum, item) => {
+        const { finalPrice } = calculateSellPrice(item, prev.facilities, prev.isDusty, dailyHot, season);
+        return sum + finalPrice;
+      }, 0);
+
+      return {
+        ...prev,
+        gold: prev.gold + totalEarned,
+        totalGoldEarned: prev.totalGoldEarned + totalEarned,
+        inventory: [],
+        stats: {
+          ...prev.stats,
+          totalSold: prev.stats.totalSold + count,
+        },
+      };
+    });
+
+    if (count > 0) sound.playCoin();
+    return { totalEarned, count };
+  }, []);
+
+  const upgradeFacility = useCallback((facilityId: FacilityId): boolean => {
+    const master = FACILITIES.find((f) => f.id === facilityId);
+    if (!master) return false;
+
+    const currentLv = state.facilities[facilityId];
+    if (currentLv >= master.maxLevel) return false;
+
+    const cost = getFacilityUpgradeCost(master, currentLv);
+    if (state.gold < cost) {
+      sound.playError();
+      return false;
+    }
+
+    setState((prev) => ({
+      ...prev,
+      gold: prev.gold - cost,
+      xp: prev.xp + 40 + currentLv * 15,
+      facilities: {
+        ...prev.facilities,
+        [facilityId]: prev.facilities[facilityId] + 1,
+      },
+    }));
+
+    sound.playUpgrade();
+    return true;
+  }, [state.facilities, state.gold]);
+
+  const buyElement = useCallback((elementId: ElementId, qty = 1): boolean => {
+    const el = ELEMENTS[elementId];
+    if (!el.shopPrice) return false;
+    const totalCost = el.shopPrice * qty;
+    if (state.gold < totalCost) {
+      sound.playError();
+      return false;
+    }
+
+    setState((prev) => {
+      const nextDiscovered = new Set(prev.discoveredElements);
+      nextDiscovered.add(elementId);
+      return {
+        ...prev,
+        gold: prev.gold - totalCost,
+        elements: {
+          ...prev.elements,
+          [elementId]: (prev.elements[elementId] ?? 0) + qty,
+        },
+        discoveredElements: Array.from(nextDiscovered),
+      };
+    });
+
+    sound.playCoin();
+    return true;
+  }, [state.gold]);
+
+  const claimAchievement = useCallback((achievementId: string): number => {
+    const ach = ACHIEVEMENTS.find((a) => a.id === achievementId);
+    if (!ach) return 0;
+    if (state.claimedAchievements.includes(achievementId)) return 0;
+    if (!ach.check(state)) return 0;
+
+    setState((prev) => ({
+      ...prev,
+      gold: prev.gold + ach.rewardGold,
+      totalGoldEarned: prev.totalGoldEarned + ach.rewardGold,
+      xp: prev.xp + 60,
+      claimedAchievements: [...prev.claimedAchievements, achievementId],
+    }));
+
+    sound.playPerfectScoreFanfare();
+    return ach.rewardGold;
+  }, [state]);
+
+  // Debug helpers
+  const debugRefillAllElements = useCallback(() => {
+    setState((prev) => {
+      const nextElements = { ...prev.elements };
+      ELEMENT_LIST.forEach((el) => {
+        nextElements[el.id] = (nextElements[el.id] ?? 0) + 5;
+      });
+      return {
+        ...prev,
+        elements: nextElements,
+        discoveredElements: ELEMENT_LIST.map((e) => e.id),
+      };
+    });
+    sound.playSynthesisSuccess();
+  }, []);
+
+  const debugAddGold = useCallback((amount: number) => {
+    setState((prev) => ({
+      ...prev,
+      gold: prev.gold + amount,
+      totalGoldEarned: prev.totalGoldEarned + amount,
+    }));
+    sound.playCoin();
+  }, []);
+
+  const debugToggleDusty = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      isDusty: !prev.isDusty,
+    }));
+    sound.playTap();
+  }, []);
+
+  const resetGame = useCallback(() => {
+    const fresh = createInitialState();
+    localStorage.removeItem(STORAGE_KEY);
+    setState(fresh);
+    sound.playTap();
+  }, []);
+
+  return {
+    state,
+    toggleMute,
+    completeMission,
+    submitTestScore,
+    synthesize,
+    sellItem,
+    sellAllItems,
+    upgradeFacility,
+    buyElement,
+    claimAchievement,
+    debugRefillAllElements,
+    debugAddGold,
+    debugToggleDusty,
+    resetGame,
+  };
+}

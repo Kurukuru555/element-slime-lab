@@ -1,0 +1,18 @@
+{
+  "name": "スライム研究所",
+  "short_name": "スライム研究所",
+  "description": "元素と物理が楽しく学べるサイバー理科室・合成実験ゲーム",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#070d1f",
+  "theme_color": "#070d1f",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
