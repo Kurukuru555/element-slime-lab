@@ -32,59 +32,67 @@ export const Header: React.FC<HeaderProps> = ({
   const multiplierPercent = Math.round((timeInfo.multiplier / 2) * 100);
 
   return (
-    <header className="sticky top-0 z-30 border-b border-cyan-500/25 bg-[#070d1f]/90 backdrop-blur-md px-3.5 pt-3 pb-2.5">
+    <header className="sticky top-0 z-30 border-b border-cyan-500/25 bg-[#070d1f]/95 backdrop-blur-md px-3.5 pt-2.5 pb-2">
+      {/* 1段目：アプリ名＋バージョン ／ 所持G */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-400 to-emerald-500 flex items-center justify-center text-lg shadow-lg shadow-cyan-500/25 shrink-0">
+          <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-cyan-400 to-emerald-500 flex items-center justify-center text-base shadow-md shadow-cyan-500/25 shrink-0">
             🧪
           </div>
-          <div className="min-w-0">
-            <h1 className="text-base font-black tracking-tight text-white leading-tight truncate flex items-center gap-1.5">
+          <div className="flex items-baseline gap-1.5 min-w-0">
+            <h1 className="text-base font-black tracking-tight text-white leading-tight truncate">
               スライム研究所
-              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-400/30">
-                Lv.{rank.current.level}
-              </span>
-              <span className="text-[9px] font-mono text-slate-400">{APP_VERSION}</span>
             </h1>
-            <p className="text-[11px] text-cyan-200/80 truncate">
-              {rank.current.badge} {rank.current.title}
-            </p>
+            <span className="text-[10px] font-mono text-slate-400 shrink-0">{APP_VERSION}</span>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          <div className="px-2.5 py-1 rounded-xl bg-amber-500/15 border border-amber-400/40 flex items-center gap-1 shadow-inner">
-            <span className="text-sm">🪙</span>
-            <span className="font-black text-amber-300 text-sm tabular-nums">
-              {state.gold.toLocaleString()}
-            </span>
-            <span className="text-[10px] font-bold text-amber-200/80">G</span>
-          </div>
+        <div className="px-2.5 py-1 rounded-xl bg-amber-500/15 border border-amber-400/40 flex items-center gap-1 shadow-inner shrink-0">
+          <span className="text-sm">🪙</span>
+          <span className="font-black text-amber-300 text-sm tabular-nums">
+            {state.gold.toLocaleString()}
+          </span>
+          <span className="text-[10px] font-bold text-amber-200/80">G</span>
+        </div>
+      </div>
+
+      {/* 2段目：研究所レベル＆称号 ／ 操作アイコン群 */}
+      <div className="mt-1.5 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <span className="shrink-0 text-[11px] font-black px-2 py-0.5 rounded-full bg-cyan-500/25 text-cyan-200 border border-cyan-400/40">
+            Lv.{rank.current.level}
+          </span>
+          <span className="text-[11px] font-bold text-cyan-100/90 truncate">
+            {rank.current.badge} {rank.current.title}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1 shrink-0">
           <button
             onClick={onOpenHelp}
             aria-label="あそびかたガイドをひらく"
             title="博士のひみつガイド（あそびかた）"
-            className="w-8 h-8 rounded-xl bg-cyan-500/20 border border-cyan-400/60 flex items-center justify-center text-cyan-200 hover:brightness-110 active:scale-95 transition"
+            className="w-7 h-7 rounded-lg bg-cyan-500/20 border border-cyan-400/60 flex items-center justify-center text-cyan-200 hover:brightness-110 active:scale-95 transition"
           >
-            <HelpCircle className="w-4 h-4" />
+            <HelpCircle className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={onEnableChildPush}
             aria-label="承認プッシュ通知をオンにする"
             title={childPushEnabled ? '承認通知ON（タップで再登録）' : '承認通知をONにする'}
-            className={`w-8 h-8 rounded-xl border flex items-center justify-center active:scale-95 transition ${
+            className={`w-7 h-7 rounded-lg border flex items-center justify-center active:scale-95 transition ${
               childPushEnabled
                 ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-300'
                 : 'bg-slate-800/80 border-slate-700 text-slate-300 hover:border-cyan-400/50'
             }`}
           >
-            <Bell className="w-4 h-4" />
+            <Bell className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={isParentUnlocked ? onLockParent : onOpenPinSettings}
             aria-label={isParentUnlocked ? 'おやロックをかける' : 'おや暗証番号を変更'}
             title={isParentUnlocked ? 'タップでおやロックをかける' : 'おや暗証番号の設定'}
-            className={`h-8 px-2 rounded-xl border flex items-center justify-center gap-1 text-[10px] font-black active:scale-95 transition ${
+            className={`h-7 px-2 rounded-lg border flex items-center justify-center gap-1 text-[10px] font-black active:scale-95 transition ${
               isParentUnlocked
                 ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200'
                 : 'bg-slate-800/80 border-slate-700 text-amber-300 hover:border-amber-400/50'
@@ -92,8 +100,8 @@ export const Header: React.FC<HeaderProps> = ({
           >
             {isParentUnlocked ? (
               <>
-                <Unlock className="w-3.5 h-3.5" />
-                <span>ロックする</span>
+                <Unlock className="w-3 h-3" />
+                <span>ロック</span>
               </>
             ) : (
               <Lock className="w-3.5 h-3.5" />
@@ -102,9 +110,9 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             onClick={onToggleMute}
             aria-label={state.soundMuted ? '効果音をオンにする' : '効果音をミュートする'}
-            className="w-8 h-8 rounded-xl bg-slate-800/80 border border-slate-700 flex items-center justify-center text-slate-200 hover:border-cyan-400/50 active:scale-95 transition"
+            className="w-7 h-7 rounded-lg bg-slate-800/80 border border-slate-700 flex items-center justify-center text-slate-200 hover:border-cyan-400/50 active:scale-95 transition"
           >
-            {state.soundMuted ? <VolumeX className="w-4 h-4 text-slate-400" /> : <Volume2 className="w-4 h-4 text-cyan-300" />}
+            {state.soundMuted ? <VolumeX className="w-3.5 h-3.5 text-slate-400" /> : <Volume2 className="w-3.5 h-3.5 text-cyan-300" />}
           </button>
         </div>
       </div>
