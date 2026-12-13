@@ -29,7 +29,49 @@ interface ElementQuizModalProps {
   onClose: () => void;
 }
 
-type QuestionType = 'symbolToName' | 'nameToSymbol' | 'elementToNumber' | 'numberToElement';
+type QuestionType =
+  | 'symbolToName'
+  | 'nameToSymbol'
+  | 'triviaToElement'
+  | 'elementToNumber'
+  | 'numberToElement';
+
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function maskElementHint(text: string, target: ElementMaster): string {
+  let masked = text;
+  const terms = new Set<string>([target.name]);
+  // 「白金（プラチナ）」のようにカッコ付きの場合は両方マスク
+  const parenMatch = target.name.match(/^(.+?)（(.+?)）$/);
+  if (parenMatch) {
+    terms.add(parenMatch[1]);
+    terms.add(parenMatch[2]);
+  }
+  if (target.name === 'アルミニウム') {
+    terms.add('アルミ');
+  }
+  if (target.reading.length >= 2) {
+    terms.add(target.reading);
+  }
+
+  // 長い語から順にマスクして部分一致のズレを防ぐ
+  const sortedTerms = Array.from(terms).sort((a, b) => b.length - a.length);
+  for (const term of sortedTerms) {
+    if (!term) continue;
+    masked = masked.replace(new RegExp(escapeRegExp(term), 'g'), '〇〇');
+  }
+
+  // 元素記号（H₂O や NaCl など）も答えのネタバレにならないようマスク
+  if (target.symbol) {
+    masked = masked.replace(
+      new RegExp(`(?<![A-Za-z])${escapeRegExp(target.symbol)}(?![A-Za-z])`, 'g'),
+      '〇〇'
+    );
+  }
+  return masked;
+}
 
 interface QuizQuestion {
   target: ElementMaster;
@@ -86,7 +128,14 @@ function generateQuiz(
 
   let qType: QuestionType;
   if (stage === 'symbol') {
-    qType = Math.random() < 0.5 ? 'symbolToName' : 'nameToSymbol';
+    const r = Math.random();
+    if (r < 0.35) {
+      qType = 'symbolToName';
+    } else if (r < 0.7) {
+      qType = 'nameToSymbol';
+    } else {
+      qType = 'triviaToElement';
+    }
   } else {
     qType = Math.random() < 0.5 ? 'elementToNumber' : 'numberToElement';
   }
@@ -265,6 +314,24 @@ export const ElementQuizModal: React.FC<ElementQuizModalProps> = ({
             </>
           )}
 
+          {quiz.qType === 'triviaToElement' && (
+            <>
+              <div className="text-[11px] font-mono text-slate-400 mb-1.5">
+                カテゴリ：{quiz.target.categoryLabel}
+              </div>
+              <div className="text-3xl mb-1.5">{quiz.target.icon}</div>
+              <p className="text-sm font-black text-emerald-200 leading-relaxed text-left bg-slate-900/90 border border-emerald-500/30 rounded-xl p-2.5">
+                {maskElementHint(quiz.target.trivia, quiz.target)}
+              </p>
+              <div className="mt-1.5 text-[11px] text-amber-200/90 text-left px-1">
+                💡 つかいみち：{maskElementHint(quiz.target.realWorldUse, quiz.target)}
+              </div>
+              <p className="mt-2 text-xs font-bold text-slate-200">
+                この説明にあてはまる元素はどれかな？
+              </p>
+            </>
+          )}
+
           {quiz.qType === 'elementToNumber' && (
             <>
               <div className="text-3xl font-black text-fuchsia-300 my-1.5">
@@ -311,7 +378,7 @@ export const ElementQuizModal: React.FC<ElementQuizModalProps> = ({
                 disabled={isAnswered}
                 className={`py-3 px-2 rounded-2xl border-2 font-black transition active:scale-95 ${btnStyle}`}
               >
-                {quiz.qType === 'symbolToName' && (
+                {(quiz.qType === 'symbolToName' || quiz.qType === 'triviaToElement') && (
                   <div>
                     <div className="text-sm leading-tight">{choice.name}</div>
                     <div className="text-[10px] font-normal opacity-75">{choice.reading}</div>
