@@ -127,6 +127,15 @@ export interface LabRank {
   badge: string;
 }
 
+export type StudyMode = 'homework' | 'extra';
+
+export interface StudyTimerState {
+  isRunning: boolean;
+  mode: StudyMode;
+  startedAt: number | null; // epoch ms when current run started
+  accumulatedSec: number;   // accumulated seconds before current run
+}
+
 export interface GameState {
   gold: number;
   totalGoldEarned: number;
@@ -147,7 +156,10 @@ export interface GameState {
     totalTests: number;
     isotopesFound: number;
     diamondsFound: number;
+    totalStudyMinutes: number;
+    totalExtraStudyMinutes: number;
   };
+  studyTimer: StudyTimerState;
   missionLogDate: string; // YYYY-MM-DD
   completedMissionsToday: string[];
   testHistory: TestRecord[];

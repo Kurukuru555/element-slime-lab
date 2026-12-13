@@ -83,14 +83,6 @@ export const DAILY_MISSIONS: MissionMaster[] = [
     xpReward: 25,
   },
   {
-    id: 'homework',
-    title: '学校の宿題',
-    emoji: '📝',
-    description: 'ていねいに最後までやりきった！',
-    baseCount: 3,
-    xpReward: 35,
-  },
-  {
     id: 'cleanup',
     title: 'かたづけ・お手伝い',
     emoji: '🧹',
@@ -105,14 +97,6 @@ export const DAILY_MISSIONS: MissionMaster[] = [
     description: '時間割と持ち物をそろえた！',
     baseCount: 2,
     xpReward: 25,
-  },
-  {
-    id: 'drill',
-    title: '計算・漢字トレーニング',
-    emoji: '🔥',
-    description: 'コツコツ勉強してレベルアップ！',
-    baseCount: 3,
-    xpReward: 35,
   },
 ];
 
@@ -202,6 +186,24 @@ export const ACHIEVEMENTS: AchievementMaster[] = [
     rewardGold: 3000,
     check: (s) => s.stats.totalMissions >= 30,
     progress: (s) => ({ current: Math.min(30, s.stats.totalMissions), target: 30 }),
+  },
+  {
+    id: 'study_30',
+    title: '集中タイマー30分突破',
+    description: '勉強タイマーで累計30分以上がんばる',
+    emoji: '⏱️',
+    rewardGold: 800,
+    check: (s) => (s.stats.totalStudyMinutes ?? 0) >= 30,
+    progress: (s) => ({ current: Math.min(30, s.stats.totalStudyMinutes ?? 0), target: 30 }),
+  },
+  {
+    id: 'extra_study_60',
+    title: '自主勉強ブーストマスター',
+    description: '宿題以外の勉強（ブースト）を累計60分以上がんばる',
+    emoji: '🚀',
+    rewardGold: 3500,
+    check: (s) => (s.stats.totalExtraStudyMinutes ?? 0) >= 60,
+    progress: (s) => ({ current: Math.min(60, s.stats.totalExtraStudyMinutes ?? 0), target: 60 }),
   },
   {
     id: 'perfect_1',

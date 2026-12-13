@@ -20,6 +20,11 @@ export default function App() {
     state,
     toggleMute,
     updateParentPin,
+    startStudyTimer,
+    pauseStudyTimer,
+    switchStudyMode,
+    resetStudyTimer,
+    finishStudyTimer,
     completeMission,
     submitTestScore,
     synthesize,
@@ -158,6 +163,11 @@ export default function App() {
               timeInfo={timeInfo}
               isParentUnlocked={isParentUnlocked}
               onRequireParentAuth={requireParentAuth}
+              onStartStudy={startStudyTimer}
+              onPauseStudy={pauseStudyTimer}
+              onSwitchStudyMode={switchStudyMode}
+              onResetStudy={resetStudyTimer}
+              onFinishStudy={finishStudyTimer}
               onCompleteMission={completeMission}
               onSubmitTest={submitTestScore}
               onSynthesize={synthesize}

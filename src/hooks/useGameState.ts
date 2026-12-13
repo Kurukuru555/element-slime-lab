@@ -5,6 +5,7 @@ import {
   GameState,
   InventoryItem,
   RecipeItem,
+  StudyMode,
   TestSubject,
 } from '../types/game';
 import { ELEMENT_LIST, ELEMENTS, INTERMEDIATE_ELEMENTS, RARE_ELEMENTS } from '../data/elements';
@@ -64,6 +65,14 @@ export function createInitialState(): GameState {
       totalTests: 0,
       isotopesFound: 0,
       diamondsFound: 0,
+      totalStudyMinutes: 0,
+      totalExtraStudyMinutes: 0,
+    },
+    studyTimer: {
+      isRunning: false,
+      mode: 'homework',
+      startedAt: null,
+      accumulatedSec: 0,
     },
     missionLogDate: getTodayKey(),
     completedMissionsToday: [],
@@ -86,6 +95,7 @@ function loadState(): GameState {
       elements: { ...base.elements, ...(parsed.elements ?? {}) },
       facilities: { ...base.facilities, ...(parsed.facilities ?? {}) },
       stats: { ...base.stats, ...(parsed.stats ?? {}) },
+      studyTimer: { ...base.studyTimer, ...(parsed.studyTimer ?? {}) },
     };
 
     // Reset daily missions if date changed
@@ -148,6 +158,130 @@ export function useGameState() {
     }));
     sound.playUpgrade();
   }, []);
+
+  const startStudyTimer = useCallback((mode?: StudyMode) => {
+    setState((prev) => {
+      if (prev.studyTimer.isRunning) return prev;
+      return {
+        ...prev,
+        studyTimer: {
+          ...prev.studyTimer,
+          mode: mode ?? prev.studyTimer.mode,
+          isRunning: true,
+          startedAt: Date.now(),
+        },
+      };
+    });
+    sound.playSelectElement();
+  }, []);
+
+  const pauseStudyTimer = useCallback(() => {
+    setState((prev) => {
+      if (!prev.studyTimer.isRunning || !prev.studyTimer.startedAt) return prev;
+      const deltaSec = Math.max(0, Math.floor((Date.now() - prev.studyTimer.startedAt) / 1000));
+      return {
+        ...prev,
+        studyTimer: {
+          ...prev.studyTimer,
+          isRunning: false,
+          startedAt: null,
+          accumulatedSec: prev.studyTimer.accumulatedSec + deltaSec,
+        },
+      };
+    });
+    sound.playTap();
+  }, []);
+
+  const switchStudyMode = useCallback((mode: StudyMode) => {
+    setState((prev) => ({
+      ...prev,
+      studyTimer: {
+        ...prev.studyTimer,
+        mode,
+      },
+    }));
+    sound.playTap();
+  }, []);
+
+  const resetStudyTimer = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      studyTimer: {
+        isRunning: false,
+        mode: prev.studyTimer.mode,
+        startedAt: null,
+        accumulatedSec: 0,
+      },
+    }));
+    sound.playTap();
+  }, []);
+
+  const finishStudyTimer = useCallback(
+    (elapsedSec: number, timeMultiplier: number) => {
+      const minutes = Math.max(1, Math.floor(elapsedSec / 60));
+      const mode = state.studyTimer.mode;
+      const isBoost = mode === 'extra';
+      const boostMultiplier = isBoost ? 1.5 : 1.0;
+
+      // 1分あたり 5 XP × 時間帯倍率 × 自主勉強1.5倍ブースト
+      const xpGained = Math.max(
+        5,
+        Math.ceil(minutes * 5 * Math.max(1, timeMultiplier) * boostMultiplier)
+      );
+
+      // 5分ごとに基本元素1個（最低1個、最大10個ベース）＋増産マシン対応
+      const baseElCount = Math.min(10, Math.max(1, Math.floor(minutes / 5) + 1));
+      const gained = rollMissionElements(baseElCount, state.facilities.synthesizer, timeMultiplier);
+
+      // 自主勉強ブーストで10分以上がんばると中級元素ボーナス1個確定！
+      if (isBoost && minutes >= 10) {
+        const bonusEl =
+          INTERMEDIATE_ELEMENTS[Math.floor(Math.random() * INTERMEDIATE_ELEMENTS.length)];
+        gained[bonusEl] = (gained[bonusEl] ?? 0) + 1;
+      }
+
+      const wasDusty = state.isDusty;
+
+      setState((prev) => {
+        const nextElements = { ...prev.elements };
+        const nextDiscovered = new Set(prev.discoveredElements);
+        (Object.entries(gained) as [ElementId, number][]).forEach(([id, count]) => {
+          nextElements[id] = (nextElements[id] ?? 0) + count;
+          nextDiscovered.add(id);
+        });
+
+        return {
+          ...prev,
+          elements: nextElements,
+          discoveredElements: Array.from(nextDiscovered),
+          xp: prev.xp + xpGained,
+          isDusty: false,
+          studyTimer: {
+            isRunning: false,
+            mode: prev.studyTimer.mode,
+            startedAt: null,
+            accumulatedSec: 0,
+          },
+          stats: {
+            ...prev.stats,
+            totalMissions: prev.stats.totalMissions + 1,
+            totalStudyMinutes: (prev.stats.totalStudyMinutes ?? 0) + minutes,
+            totalExtraStudyMinutes:
+              (prev.stats.totalExtraStudyMinutes ?? 0) + (isBoost ? minutes : 0),
+          },
+        };
+      });
+
+      if (isBoost) {
+        sound.playIsotopeFanfare();
+      } else {
+        sound.playSynthesisSuccess();
+      }
+
+      return { minutes, xpGained, gained, isBoost, cleanedDust: wasDusty };
+    },
+    [state.studyTimer.mode, state.facilities.synthesizer, state.isDusty]
+  );
 
   const completeMission = useCallback(
     (missionId: string, baseCount: number, xpReward: number, timeMultiplier: number) => {
@@ -543,6 +677,11 @@ export function useGameState() {
     state,
     toggleMute,
     updateParentPin,
+    startStudyTimer,
+    pauseStudyTimer,
+    switchStudyMode,
+    resetStudyTimer,
+    finishStudyTimer,
     completeMission,
     submitTestScore,
     synthesize,

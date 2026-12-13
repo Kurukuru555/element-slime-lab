@@ -70,10 +70,10 @@ export const RecordsTab: React.FC<RecordsTabProps> = ({
           {[
             { label: '合成回数', value: `${state.stats.totalExperiments}回`, icon: '🧪' },
             { label: '累計売上', value: `${state.totalGoldEarned.toLocaleString()}G`, icon: '💰' },
+            { label: '勉強時間', value: `${state.stats.totalStudyMinutes ?? 0}分`, icon: '⏱️' },
+            { label: '自主勉強', value: `${state.stats.totalExtraStudyMinutes ?? 0}分`, icon: '🚀' },
             { label: '100点回数', value: `${state.stats.perfectScores}回`, icon: '💯' },
-            { label: 'ミッション', value: `${state.stats.totalMissions}回`, icon: '📖' },
             { label: '✨キラ発見', value: `${state.stats.isotopesFound}体`, icon: '✨' },
-            { label: '💎ダイヤ', value: `${state.stats.diamondsFound}体`, icon: '💎' },
           ].map((stat) => (
             <div
               key={stat.label}
