@@ -135,6 +135,7 @@ export interface SynthesisOutcome {
   isNewIsotopeDiscovery: boolean;
   wasHighPressureUpgrade: boolean;
   xpGained: number;
+  discoveryBonusGold: number;
 }
 
 export function useGameState() {
@@ -593,6 +594,13 @@ export function useGameState() {
       const isNewDiscovery = !recipe.isComposite && !prevEntry;
       const isNewIsotopeDiscovery = !recipe.isComposite && isIsotope && !(prevEntry?.isotope);
 
+      // 1回限りの「新発見・研究奨励金」ボーナス（レア元素を買って新発見したときのワクワク還元！）
+      const rarityGrant: Record<number, number> = { 1: 100, 2: 300, 3: 1200, 4: 3500, 5: 7000 };
+      const baseGrant = rarityGrant[recipe.rarity] ?? 100;
+      let discoveryBonusGold = 0;
+      if (isNewDiscovery) discoveryBonusGold += baseGrant;
+      if (isNewIsotopeDiscovery) discoveryBonusGold += Math.round(baseGrant * 0.5);
+
       // 合成XPは控えめ（毎日の頑張り80 : ポチポチ20）
       const xpGained = Math.max(
         5,
@@ -630,6 +638,8 @@ export function useGameState() {
 
         return {
           ...prev,
+          gold: prev.gold + discoveryBonusGold,
+          totalGoldEarned: prev.totalGoldEarned + discoveryBonusGold,
           elements: nextElements,
           inventory: [newItem, ...prev.inventory],
           discoveredRecipes: nextDiscoveredRecipes,
@@ -644,7 +654,7 @@ export function useGameState() {
         };
       });
 
-      if (isIsotope || wasHighPressureUpgrade || recipe.rarity >= 5) {
+      if (isIsotope || wasHighPressureUpgrade || recipe.rarity >= 5 || discoveryBonusGold >= 1200) {
         sound.playIsotopeFanfare();
       } else {
         sound.playSynthesisSuccess();
@@ -657,6 +667,7 @@ export function useGameState() {
         isNewIsotopeDiscovery,
         wasHighPressureUpgrade,
         xpGained,
+        discoveryBonusGold,
       };
     },
     [state.elements, state.facilities.microscope, state.facilities.press, state.discoveredRecipes]
@@ -774,7 +785,7 @@ export function useGameState() {
 
   const rollElementGacha = useCallback(
     (tier: 'intermediate' | 'rare'): { elementId: ElementId; isNew: boolean } | null => {
-      const cost = tier === 'rare' ? 8000 : 3000;
+      const cost = tier === 'rare' ? 3000 : 900;
       if (state.gold < cost) {
         sound.playError();
         return null;

@@ -15,10 +15,10 @@ export const FACILITIES: FacilityMaster[] = [
     emoji: '🔬',
     description: '物質の細部を見ぬき、売値UP＆✨キラキラ同位体の発見率アップ！',
     effectSummary: (lv) =>
-      `売値 +${lv * 5}% ／ キラ変異率 ${Math.min(18, 3 + lv * 1.5).toFixed(1)}%`,
+      `売値 +${lv * 3}% ／ キラ変異率 ${Math.min(18, 3 + lv * 1.5).toFixed(1)}%`,
     maxLevel: 10,
-    baseCost: 2500,
-    costMultiplier: 2.0,
+    baseCost: 1200,
+    costMultiplier: 1.55,
     accentColor: 'from-amber-500 to-yellow-400',
   },
   {
@@ -29,8 +29,8 @@ export const FACILITIES: FacilityMaster[] = [
     effectSummary: (lv) =>
       `ミッション報酬 +${Math.floor(lv / 2)}個${lv >= 5 ? '（中級ボーナスあり）' : ''}`,
     maxLevel: 10,
-    baseCost: 3000,
-    costMultiplier: 2.1,
+    baseCost: 1500,
+    costMultiplier: 1.58,
     accentColor: 'from-cyan-500 to-emerald-400',
   },
   {
@@ -43,19 +43,19 @@ export const FACILITIES: FacilityMaster[] = [
         ? `Lv.3でダイヤ解放（現在Lv.${lv}）`
         : `ダイヤ出現率 ${Math.min(80, 25 + (lv - 3) * 8)}%${lv >= 4 ? ' ／ 水晶解放済' : ''}`,
     maxLevel: 10,
-    baseCost: 5000,
-    costMultiplier: 2.1,
+    baseCost: 2200,
+    costMultiplier: 1.6,
     accentColor: 'from-fuchsia-500 to-purple-500',
   },
   {
     id: 'spaceLab',
     name: '宇宙ラボ拡張',
     emoji: '🛸',
-    description: '無重力実験室を増設し、全アイテムの売値をドカンと大幅アップ！究極のやりこみ設備！',
-    effectSummary: (lv) => `全アイテム売値 +${lv * 15}%`,
+    description: '無重力実験室を増設し、全アイテムの売値を大幅アップ！1年やりこみ設備！',
+    effectSummary: (lv) => `全アイテム売値 +${lv * 5}%`,
     maxLevel: 10,
-    baseCost: 12000,
-    costMultiplier: 2.3,
+    baseCost: 5000,
+    costMultiplier: 1.62,
     accentColor: 'from-indigo-500 to-sky-400',
   },
 ];

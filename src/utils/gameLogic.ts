@@ -126,31 +126,33 @@ export function calculateSellPrice(
   dailyHotIds: string[],
   season: SeasonBonus
 ): PriceBreakdown {
-  // 毎日の頑張り80：ポチポチ出荷20のバランス係数 (0.25)
-  let mult = 0.25;
+  // 加算式バフ（上限1.65倍）で転売不可を数学的に保証しつつ、通常売値を0.50倍へ回復
+  let bonus = 0;
 
-  // 黄金けんび鏡: +5% per level
-  mult *= 1 + facilities.microscope * 0.05;
+  // 黄金けんび鏡: +3% per level (max +30%)
+  bonus += facilities.microscope * 0.03;
 
-  // 宇宙ラボ拡張: +15% per level
-  mult *= 1 + facilities.spaceLab * 0.15;
+  // 宇宙ラボ拡張: +5% per level (max +50%)
+  bonus += facilities.spaceLab * 0.05;
 
-  // キラキラ同位体: 2.5倍
+  // キラキラ同位体: +100%
   if (item.isIsotope) {
-    mult *= 2.5;
+    bonus += 1.0;
   }
 
-  // 月替わりシーズンボーナス: 1.2倍
+  // 月替わりシーズンボーナス: +20%
   const isSeasonBoosted = season.boostedElements.includes(item.primaryElement);
   if (isSeasonBoosted) {
-    mult *= season.multiplier;
+    bonus += 0.2;
   }
 
-  // 日替わり高値買取: 1.5倍
+  // 日替わり高値買取: +30%
   const isHotDeal = dailyHotIds.includes(item.recipeId);
   if (isHotDeal) {
-    mult *= 1.5;
+    bonus += 0.3;
   }
+
+  let mult = 0.5 * (1 + bonus);
 
   // 放置ペナルティ（ホコリだらけ）: 20%ダウン
   if (isDusty) {

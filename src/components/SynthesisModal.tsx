@@ -24,7 +24,15 @@ export const SynthesisModal: React.FC<SynthesisModalProps> = ({ outcome, onClose
 
   if (!outcome) return null;
 
-  const { item, recipe, isNewDiscovery, isNewIsotopeDiscovery, wasHighPressureUpgrade, xpGained } = outcome;
+  const {
+    item,
+    recipe,
+    isNewDiscovery,
+    isNewIsotopeDiscovery,
+    wasHighPressureUpgrade,
+    xpGained,
+    discoveryBonusGold,
+  } = outcome;
 
   return (
     <div
@@ -96,6 +104,11 @@ export const SynthesisModal: React.FC<SynthesisModalProps> = ({ outcome, onClose
             <span className="text-slate-400">|</span>
             <span className="text-emerald-300 font-bold">+{xpGained} XP</span>
           </div>
+          {discoveryBonusGold > 0 && (
+            <div className="mt-2 inline-flex items-center gap-1 px-3 py-1 rounded-full bg-amber-400/20 border border-amber-300 text-xs font-black text-amber-200">
+              🎉 新発見ボーナス +{discoveryBonusGold.toLocaleString()} G！
+            </div>
+          )}
         </div>
 
         {/* 科学・物理の一言解説 */}
