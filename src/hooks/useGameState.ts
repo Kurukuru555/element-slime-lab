@@ -7,7 +7,7 @@ import {
   RecipeItem,
   TestSubject,
 } from '../types/game';
-import { ELEMENT_LIST, ELEMENTS } from '../data/elements';
+import { ELEMENT_LIST, ELEMENTS, INTERMEDIATE_ELEMENTS, RARE_ELEMENTS } from '../data/elements';
 import { ACHIEVEMENTS, FACILITIES, getFacilityUpgradeCost } from '../data/labData';
 import { resolveRecipe } from '../data/recipes';
 import {
@@ -26,22 +26,16 @@ import { sound } from '../utils/sound';
 const STORAGE_KEY = 'slime_lab_save_v1';
 
 function createInitialElements(): Record<ElementId, number> {
-  return {
-    H: 3,
-    He: 0,
-    C: 2,
-    N: 1,
-    O: 3,
-    Ne: 0,
-    Na: 0,
-    Al: 0,
-    Si: 0,
-    Cl: 0,
-    Fe: 2,
-    Cu: 0,
-    Ag: 0,
-    Au: 0,
-  };
+  const map: Record<ElementId, number> = {};
+  ELEMENT_LIST.forEach((el) => {
+    map[el.id] = 0;
+  });
+  map.H = 3;
+  map.C = 2;
+  map.N = 1;
+  map.O = 3;
+  map.Fe = 2;
+  return map;
 }
 
 export function createInitialState(): GameState {
@@ -436,6 +430,46 @@ export function useGameState() {
     return true;
   }, [state.gold]);
 
+  const rollElementGacha = useCallback(
+    (tier: 'intermediate' | 'rare'): { elementId: ElementId; isNew: boolean } | null => {
+      const cost = tier === 'rare' ? 1800 : 450;
+      if (state.gold < cost) {
+        sound.playError();
+        return null;
+      }
+
+      const pool = tier === 'rare' ? RARE_ELEMENTS : INTERMEDIATE_ELEMENTS;
+      const undiscovered = pool.filter((id) => !state.discoveredElements.includes(id));
+      const useUndiscovered = undiscovered.length > 0 && Math.random() < 0.75;
+      const targetPool = useUndiscovered ? undiscovered : pool;
+      const picked = targetPool[Math.floor(Math.random() * targetPool.length)];
+      const isNew = !state.discoveredElements.includes(picked);
+
+      setState((prev) => {
+        const nextDiscovered = new Set(prev.discoveredElements);
+        nextDiscovered.add(picked);
+        return {
+          ...prev,
+          gold: prev.gold - cost,
+          xp: prev.xp + (isNew ? 35 : 10),
+          elements: {
+            ...prev.elements,
+            [picked]: (prev.elements[picked] ?? 0) + 1,
+          },
+          discoveredElements: Array.from(nextDiscovered),
+        };
+      });
+
+      if (isNew) {
+        sound.playIsotopeFanfare();
+      } else {
+        sound.playSynthesisSuccess();
+      }
+      return { elementId: picked, isNew };
+    },
+    [state.gold, state.discoveredElements]
+  );
+
   const claimAchievement = useCallback((achievementId: string): number => {
     const ach = ACHIEVEMENTS.find((a) => a.id === achievementId);
     if (!ach) return 0;
@@ -504,6 +538,7 @@ export function useGameState() {
     sellAllItems,
     upgradeFacility,
     buyElement,
+    rollElementGacha,
     claimAchievement,
     debugRefillAllElements,
     debugAddGold,

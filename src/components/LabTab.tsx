@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import confetti from 'canvas-confetti';
-import { FlaskConical, Sparkles, GraduationCap, CheckCircle2, Moon, Zap } from 'lucide-react';
+import { FlaskConical, Sparkles, GraduationCap, CheckCircle2, Moon, Zap, Search } from 'lucide-react';
 import { ElementId, GameState, TestSubject } from '../types/game';
 import { ELEMENT_LIST, ELEMENTS } from '../data/elements';
 import { DAILY_MISSIONS, TEST_SUBJECTS } from '../data/labData';
@@ -35,6 +35,25 @@ export const LabTab: React.FC<LabTabProps> = ({
   const [slotA, setSlotA] = useState<ElementId | null>(null);
   const [slotB, setSlotB] = useState<ElementId | null>(null);
   const [isMixing, setIsMixing] = useState(false);
+  const [paletteFilter, setPaletteFilter] = useState<'owned' | 'basic' | 'intermediate' | 'rare' | 'all'>('owned');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const filteredElements = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return ELEMENT_LIST.filter((el) => {
+      if (q) {
+        const hit =
+          el.symbol.toLowerCase().includes(q) ||
+          el.name.toLowerCase().includes(q) ||
+          el.reading.includes(q) ||
+          String(el.atomicNumber) === q;
+        if (!hit) return false;
+      }
+      if (paletteFilter === 'owned') return (state.elements[el.id] ?? 0) > 0;
+      if (paletteFilter === 'all') return true;
+      return el.tier === paletteFilter;
+    });
+  }, [paletteFilter, searchQuery, state.elements]);
 
   // Test score input
   const [subject, setSubject] = useState<TestSubject>('算数');
@@ -282,45 +301,93 @@ export const LabTab: React.FC<LabTabProps> = ({
           )}
         </div>
 
-        {/* 所持元素パレット */}
-        <div className="mt-4 pt-3 border-t border-slate-800">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-black text-slate-200">所持している元素カード</span>
+        {/* 所持元素パレット（全118元素対応） */}
+        <div className="mt-4 pt-3 border-t border-slate-800 space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-black text-slate-200">
+              元素カード（全118種）
+            </span>
             <span className="text-[10px] text-slate-400">タップでビーカーへ投入</span>
           </div>
-          <div className="grid grid-cols-5 gap-1.5">
-            {ELEMENT_LIST.map((el) => {
-              const remain = getAvailableCount(el.id);
-              const total = state.elements[el.id] ?? 0;
-              return (
-                <button
-                  key={el.id}
-                  onClick={() => handleSelectElement(el.id)}
-                  className={`relative rounded-xl p-1.5 border text-center transition active:scale-95 ${
-                    remain > 0
-                      ? `bg-gradient-to-b ${el.bgGradient} ${el.borderColor} hover:brightness-110`
-                      : 'bg-slate-950/60 border-slate-800/90 opacity-45'
-                  }`}
-                >
-                  <div className="flex items-center justify-between text-[9px] font-mono text-slate-300 leading-none">
-                    <span>{el.atomicNumber}</span>
-                    <span>{el.icon}</span>
-                  </div>
-                  <div className="text-base font-black text-white leading-tight mt-0.5">
-                    {el.symbol}
-                  </div>
-                  <div className="text-[9px] text-slate-200 truncate">{el.name}</div>
-                  <div
-                    className={`mt-0.5 text-[10px] font-black rounded-md px-1 ${
-                      remain > 0 ? 'bg-slate-950/75 text-cyan-300' : 'bg-slate-900 text-slate-500'
+
+          {/* フィルタ＆検索 */}
+          <div className="flex items-center gap-1.5">
+            <div className="relative flex-1">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="記号・名前・番号で検索 (例: Au, 金, 113)"
+                className="w-full pl-8 pr-2.5 py-1.5 rounded-xl bg-slate-950/80 border border-slate-700 text-xs text-white placeholder:text-slate-500 outline-none focus:border-cyan-400"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-5 gap-1">
+            {[
+              { id: 'owned', label: '所持中' },
+              { id: 'basic', label: '基本' },
+              { id: 'intermediate', label: '中級' },
+              { id: 'rare', label: '超レア' },
+              { id: 'all', label: '全118' },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => {
+                  sound.playTap();
+                  setPaletteFilter(tab.id as typeof paletteFilter);
+                }}
+                className={`py-1 rounded-lg text-[10px] font-black border transition ${
+                  paletteFilter === tab.id
+                    ? 'bg-cyan-400 text-slate-950 border-cyan-300'
+                    : 'bg-slate-950/70 text-slate-300 border-slate-800'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-5 gap-1.5 max-h-60 overflow-y-auto pr-0.5">
+            {filteredElements.length === 0 ? (
+              <div className="col-span-5 py-6 text-center text-xs text-slate-400">
+                該当する元素がないよ。ミッションやショップで元素を集めよう！
+              </div>
+            ) : (
+              filteredElements.map((el) => {
+                const remain = getAvailableCount(el.id);
+                const total = state.elements[el.id] ?? 0;
+                return (
+                  <button
+                    key={el.id}
+                    onClick={() => handleSelectElement(el.id)}
+                    className={`relative rounded-xl p-1.5 border text-center transition active:scale-95 ${
+                      remain > 0
+                        ? `bg-gradient-to-b ${el.bgGradient} ${el.borderColor} hover:brightness-110`
+                        : 'bg-slate-950/60 border-slate-800/90 opacity-45'
                     }`}
                   >
-                    ×{remain}
-                    {total !== remain && <span className="text-[8px] text-amber-300">({total})</span>}
-                  </div>
-                </button>
-              );
-            })}
+                    <div className="flex items-center justify-between text-[9px] font-mono text-slate-300 leading-none">
+                      <span>{el.atomicNumber}</span>
+                      <span>{el.icon}</span>
+                    </div>
+                    <div className="text-base font-black text-white leading-tight mt-0.5">
+                      {el.symbol}
+                    </div>
+                    <div className="text-[9px] text-slate-200 truncate">{el.name}</div>
+                    <div
+                      className={`mt-0.5 text-[10px] font-black rounded-md px-1 ${
+                        remain > 0 ? 'bg-slate-950/75 text-cyan-300' : 'bg-slate-900 text-slate-500'
+                      }`}
+                    >
+                      ×{remain}
+                      {total !== remain && <span className="text-[8px] text-amber-300">({total})</span>}
+                    </div>
+                  </button>
+                );
+              })
+            )}
           </div>
         </div>
       </section>

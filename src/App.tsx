@@ -25,6 +25,7 @@ export default function App() {
     sellAllItems,
     upgradeFacility,
     buyElement,
+    rollElementGacha,
     claimAchievement,
     debugRefillAllElements,
     debugAddGold,
@@ -117,6 +118,7 @@ export default function App() {
               onSellAll={sellAllItems}
               onUpgradeFacility={upgradeFacility}
               onBuyElement={buyElement}
+              onRollGacha={rollElementGacha}
               onNotify={showToast}
             />
           )}
@@ -137,7 +139,7 @@ export default function App() {
             onChangeOverrideHour={setOverrideHour}
             onRefillAllElements={() => {
               debugRefillAllElements();
-              showToast('テスト用：全14元素を +5 個ずつ補充したよ！');
+              showToast('テスト用：全118元素を +5 個ずつ補充したよ！');
             }}
             onAddGold={(amt) => {
               debugAddGold(amt);

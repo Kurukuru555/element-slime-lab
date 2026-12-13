@@ -92,7 +92,7 @@ export const DebugPanel: React.FC<DebugPanelProps> = ({
               className="py-2 px-2.5 rounded-xl bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 font-bold flex items-center justify-center gap-1 active:scale-95 transition"
             >
               <Sparkles className="w-3.5 h-3.5" />
-              全元素 +5 補充
+              全118元素 +5 補充
             </button>
             <button
               onClick={() => onAddGold(5000)}

@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { Coins, TrendingUp, Wrench, ShoppingBag, Sparkles, Flame } from 'lucide-react';
+import { Coins, TrendingUp, Wrench, ShoppingBag, Sparkles, Flame, Search, Dices } from 'lucide-react';
 import { ElementId, FacilityId, GameState } from '../types/game';
-import { ELEMENT_LIST } from '../data/elements';
+import { ELEMENT_LIST, ELEMENTS } from '../data/elements';
 import { FACILITIES, getFacilityUpgradeCost } from '../data/labData';
 import { RECIPE_BY_ID } from '../data/recipes';
 import {
@@ -9,6 +9,7 @@ import {
   getCurrentSeasonBonus,
   getDailyHotRecipeIds,
 } from '../utils/gameLogic';
+import confetti from 'canvas-confetti';
 
 interface ShopTabProps {
   state: GameState;
@@ -16,6 +17,7 @@ interface ShopTabProps {
   onSellAll: () => { totalEarned: number; count: number };
   onUpgradeFacility: (id: FacilityId) => boolean;
   onBuyElement: (id: ElementId, qty?: number) => boolean;
+  onRollGacha: (tier: 'intermediate' | 'rare') => { elementId: ElementId; isNew: boolean } | null;
   onNotify: (msg: string) => void;
 }
 
@@ -25,11 +27,30 @@ export const ShopTab: React.FC<ShopTabProps> = ({
   onSellAll,
   onUpgradeFacility,
   onBuyElement,
+  onRollGacha,
   onNotify,
 }) => {
   const [subTab, setSubTab] = useState<'sell' | 'facilities' | 'elements'>('sell');
+  const [elTierFilter, setElTierFilter] = useState<'all' | 'basic' | 'intermediate' | 'rare'>('all');
+  const [elSearch, setElSearch] = useState('');
   const dailyHotIds = useMemo(() => getDailyHotRecipeIds(), []);
   const season = useMemo(() => getCurrentSeasonBonus(), []);
+
+  const filteredShopElements = useMemo(() => {
+    const q = elSearch.trim().toLowerCase();
+    return ELEMENT_LIST.filter((el) => {
+      if (elTierFilter !== 'all' && el.tier !== elTierFilter) return false;
+      if (q) {
+        return (
+          el.symbol.toLowerCase().includes(q) ||
+          el.name.toLowerCase().includes(q) ||
+          el.reading.includes(q) ||
+          String(el.atomicNumber) === q
+        );
+      }
+      return true;
+    });
+  }, [elTierFilter, elSearch]);
 
   const totalInventoryValue = useMemo(() => {
     return state.inventory.reduce((sum, item) => {
@@ -282,54 +303,143 @@ export const ShopTab: React.FC<ShopTabProps> = ({
         </div>
       )}
 
-      {/* レア元素ショップ */}
+      {/* 全118元素ショップ＆ガチャ */}
       {subTab === 'elements' && (
-        <div className="grid grid-cols-2 gap-2">
-          {ELEMENT_LIST.map((el) => {
-            if (!el.shopPrice) return null;
-            const canAfford = state.gold >= el.shopPrice;
-            const owned = state.elements[el.id] ?? 0;
-
-            return (
-              <div
-                key={el.id}
-                className={`p-3 rounded-2xl border bg-gradient-to-b ${el.bgGradient} ${el.borderColor} flex flex-col justify-between gap-2`}
+        <div className="space-y-3">
+          {/* ランダム元素ガチャ（未発見が出やすい！） */}
+          <div className="p-3 rounded-2xl bg-gradient-to-r from-fuchsia-950/70 via-indigo-950/70 to-cyan-950/70 border border-fuchsia-400/45 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-black text-fuchsia-200 flex items-center gap-1.5">
+                <Dices className="w-4 h-4 text-fuchsia-300" />
+                未発見が出やすい！元素ガチャ
+              </span>
+              <span className="text-[10px] text-cyan-300 font-bold">
+                全118種コンプに最適
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                onClick={() => {
+                  const res = onRollGacha('intermediate');
+                  if (!res) {
+                    onNotify('Gがたりないよ！（450 G 必要）');
+                    return;
+                  }
+                  const el = ELEMENTS[res.elementId];
+                  if (res.isNew) confetti({ particleCount: 55, spread: 70, origin: { y: 0.6 } });
+                  onNotify(
+                    `${res.isNew ? '🎉 NEW! ' : ''}${el.icon} No.${el.atomicNumber} ${el.name}(${el.symbol}) をゲット！`
+                  );
+                }}
+                className="p-2.5 rounded-xl bg-cyan-500/20 border border-cyan-400/50 text-left hover:brightness-110 active:scale-95 transition"
               >
-                <div className="flex items-start justify-between">
-                  <div>
-                    <div className="text-[10px] font-mono text-slate-300">
-                      No.{el.atomicNumber} ・ {el.categoryLabel}
-                    </div>
-                    <div className="text-base font-black text-white flex items-center gap-1">
-                      <span>{el.icon}</span>
-                      <span>{el.symbol}</span>
-                      <span className="text-xs font-bold text-slate-200">{el.name}</span>
-                    </div>
-                  </div>
-                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-lg bg-slate-950/75 text-cyan-200">
-                    所持 {owned}
-                  </span>
-                </div>
+                <div className="text-xs font-black text-white">🎲 中級ガチャ</div>
+                <div className="text-[10px] text-cyan-200 mt-0.5">Li・Ti・Ga・Biなど</div>
+                <div className="mt-1.5 text-xs font-black text-amber-300 tabular-nums">450 G</div>
+              </button>
+              <button
+                onClick={() => {
+                  const res = onRollGacha('rare');
+                  if (!res) {
+                    onNotify('Gがたりないよ！（1,800 G 必要）');
+                    return;
+                  }
+                  const el = ELEMENTS[res.elementId];
+                  if (res.isNew) confetti({ particleCount: 90, spread: 90, origin: { y: 0.6 } });
+                  onNotify(
+                    `${res.isNew ? '✨ 超レアNEW! ' : ''}${el.icon} No.${el.atomicNumber} ${el.name}(${el.symbol}) をゲット！`
+                  );
+                }}
+                className="p-2.5 rounded-xl bg-fuchsia-500/25 border border-fuchsia-400/60 text-left hover:brightness-110 active:scale-95 transition"
+              >
+                <div className="text-xs font-black text-white">🌟 超レアガチャ</div>
+                <div className="text-[10px] text-fuchsia-200 mt-0.5">Au・U・Nh・Ogなど</div>
+                <div className="mt-1.5 text-xs font-black text-amber-300 tabular-nums">1,800 G</div>
+              </button>
+            </div>
+          </div>
 
+          {/* 検索＆フィルタ */}
+          <div className="space-y-1.5">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={elSearch}
+                onChange={(e) => setElSearch(e.target.value)}
+                placeholder="118元素を検索（例: ニホニウム, 113, Au, チタン）"
+                className="w-full pl-8 pr-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder:text-slate-500 outline-none focus:border-fuchsia-400"
+              />
+            </div>
+            <div className="grid grid-cols-4 gap-1">
+              {[
+                { id: 'all', label: '全118' },
+                { id: 'basic', label: '基本' },
+                { id: 'intermediate', label: '中級' },
+                { id: 'rare', label: '超レア' },
+              ].map((t) => (
                 <button
-                  onClick={() => {
-                    if (onBuyElement(el.id, 1)) {
-                      onNotify(`${el.icon} ${el.name}(${el.symbol}) を1個ゲット！`);
-                    } else {
-                      onNotify('Gがたりないよ！');
-                    }
-                  }}
-                  className={`w-full py-2 rounded-xl text-xs font-black tabular-nums transition active:scale-95 ${
-                    canAfford
-                      ? 'bg-slate-950/90 hover:bg-slate-900 text-amber-300 border border-amber-400/50'
-                      : 'bg-slate-950/50 text-slate-500 border border-slate-800'
+                  key={t.id}
+                  onClick={() => setElTierFilter(t.id as typeof elTierFilter)}
+                  className={`py-1.5 rounded-xl text-[11px] font-black border transition ${
+                    elTierFilter === t.id
+                      ? 'bg-fuchsia-400 text-slate-950 border-fuchsia-300'
+                      : 'bg-slate-900 text-slate-300 border-slate-800'
                   }`}
                 >
-                  買う {el.shopPrice.toLocaleString()} G
+                  {t.label}
                 </button>
-              </div>
-            );
-          })}
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            {filteredShopElements.map((el) => {
+              if (!el.shopPrice) return null;
+              const canAfford = state.gold >= el.shopPrice;
+              const owned = state.elements[el.id] ?? 0;
+
+              return (
+                <div
+                  key={el.id}
+                  className={`p-3 rounded-2xl border bg-gradient-to-b ${el.bgGradient} ${el.borderColor} flex flex-col justify-between gap-2`}
+                >
+                  <div className="flex items-start justify-between gap-1">
+                    <div className="min-w-0">
+                      <div className="text-[10px] font-mono text-slate-300 truncate">
+                        No.{el.atomicNumber} ・ {el.categoryLabel}
+                      </div>
+                      <div className="text-base font-black text-white flex items-center gap-1">
+                        <span>{el.icon}</span>
+                        <span>{el.symbol}</span>
+                        <span className="text-xs font-bold text-slate-200 truncate">{el.name}</span>
+                      </div>
+                    </div>
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-lg bg-slate-950/75 text-cyan-200 shrink-0">
+                      所持 {owned}
+                    </span>
+                  </div>
+
+                  <button
+                    onClick={() => {
+                      if (onBuyElement(el.id, 1)) {
+                        onNotify(`${el.icon} ${el.name}(${el.symbol}) を1個ゲット！`);
+                      } else {
+                        onNotify('Gがたりないよ！');
+                      }
+                    }}
+                    className={`w-full py-2 rounded-xl text-xs font-black tabular-nums transition active:scale-95 ${
+                      canAfford
+                        ? 'bg-slate-950/90 hover:bg-slate-900 text-amber-300 border border-amber-400/50'
+                        : 'bg-slate-950/50 text-slate-500 border border-slate-800'
+                    }`}
+                  >
+                    買う {el.shopPrice.toLocaleString()} G
+                  </button>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
     </div>

@@ -515,6 +515,188 @@ export const RECIPES: RecipeItem[] = [
     primaryElement: 'Au',
     scienceNote: '金はたった1グラムで3キロものびるほど加工しやすく、何千年たってもさびない王様金属！',
   },
+
+  // === 全118元素 追加スペシャルレシピ ===
+  {
+    id: 'borax_real_slime',
+    name: 'ほんものホウ砂スライム',
+    formula: 'Na₂B₄O₇',
+    emoji: '🟢',
+    ingredients: ['B', 'Na'],
+    basePrice: 540,
+    rarity: 3,
+    category: 'slime',
+    primaryElement: 'B',
+    scienceNote: 'ホウ素とナトリウムでできる「ホウ砂」をせんたくのりに混ぜると、ぷるぷるの本物スライムになる！',
+  },
+  {
+    id: 'li_ion_battery',
+    name: 'リチウムイオン電池メカ',
+    formula: 'LiCoO₂',
+    emoji: '🔋',
+    ingredients: ['Li', 'Co'],
+    basePrice: 920,
+    rarity: 3,
+    category: 'mecha',
+    primaryElement: 'Li',
+    scienceNote: 'いちばん軽い金属リチウムとコバルトの力で、スマホやゲーム機を何度も充電できる電池が完成！',
+  },
+  {
+    id: 'teflon_pan_robo',
+    name: 'つるつるテフロン・ロボ',
+    formula: 'CF₂',
+    emoji: '🍳',
+    ingredients: ['F', 'C'],
+    basePrice: 660,
+    rarity: 3,
+    category: 'mecha',
+    primaryElement: 'F',
+    scienceNote: 'フッ素と炭素ががっちり手をつなぐと、油も水もはじく最強つるつるコーティングになるよ！',
+  },
+  {
+    id: 'magnesium_flash',
+    name: 'まぶしい花火フラッシュスライム',
+    formula: 'MgO',
+    emoji: '🎆',
+    ingredients: ['Mg', 'O'],
+    basePrice: 260,
+    rarity: 2,
+    category: 'slime',
+    primaryElement: 'Mg',
+    scienceNote: 'マグネシウムが酸素と結びついて燃えると、夜空の花火みたいに目がくらむ白い光を放つ！',
+  },
+  {
+    id: 'chalk_shell_slime',
+    name: 'チョーク＆かいがらスライム',
+    formula: 'CaCO₃',
+    emoji: '🐚',
+    ingredients: ['Ca', 'C'],
+    basePrice: 250,
+    rarity: 2,
+    category: 'crystal',
+    primaryElement: 'Ca',
+    scienceNote: 'カルシウムと炭素（炭酸カルシウム）は、学校のチョークも海の貝がらもサンゴも同じ仲間なんだ！',
+  },
+  {
+    id: 'fools_gold_slime',
+    name: 'おろかものの金・黄鉄鉱スライム',
+    formula: 'FeS₂',
+    emoji: '🟨',
+    ingredients: ['S', 'Fe'],
+    basePrice: 280,
+    rarity: 2,
+    category: 'crystal',
+    primaryElement: 'S',
+    scienceNote: '鉄と硫黄の結晶「黄鉄鉱」は本物の金そっくりなサイコロ型！昔の人をだましたのでこのあだ名に。',
+  },
+  {
+    id: 'bone_skeleton_robo',
+    name: 'じょうぶなホネ骨格ロボ',
+    formula: 'Ca + P',
+    emoji: '🦴',
+    ingredients: ['P', 'Ca'],
+    basePrice: 310,
+    rarity: 2,
+    category: 'mecha',
+    primaryElement: 'Ca',
+    scienceNote: 'カルシウムとリンが組み合わさる「リン酸カルシウム」が、ぼくたちの頑丈なホネと歯をつくる！',
+  },
+  {
+    id: 'titanium_jet_robo',
+    name: '超音速チタンジェットロボ',
+    formula: 'Ti + Al',
+    emoji: '🛩️',
+    ingredients: ['Ti', 'Al'],
+    basePrice: 880,
+    rarity: 3,
+    category: 'mecha',
+    primaryElement: 'Ti',
+    scienceNote: '軽くてさびないチタンとアルミの最強タッグ！マッハで飛ぶ超音速ジェット機やロケットのボディだ！',
+  },
+  {
+    id: 'neodymium_magnet_mecha',
+    name: '世界最強ネオジム磁石メカ',
+    formula: 'Nd₂Fe₁₄B',
+    emoji: '🧲',
+    ingredients: ['Nd', 'Fe'],
+    basePrice: 2400,
+    rarity: 4,
+    category: 'mecha',
+    primaryElement: 'Nd',
+    scienceNote: '日本で発明された世界最強の永久磁石！レアアースのネオジムと鉄が合体すると驚きの吸着力に！',
+  },
+  {
+    id: 'tungsten_drill_mecha',
+    name: '超硬タングステンドリルメカ',
+    formula: 'WC',
+    emoji: '⛏️',
+    ingredients: ['W', 'C'],
+    basePrice: 980,
+    rarity: 4,
+    category: 'mecha',
+    primaryElement: 'W',
+    scienceNote: '一番とけにくい金属タングステンと炭素が合体すると、硬い岩や金属も削りぬく超硬合金ドリルに！',
+  },
+  {
+    id: 'fuel_cell_car',
+    name: '燃料電池エコカーロボ',
+    formula: 'Pt + H₂',
+    emoji: '🚙',
+    ingredients: ['Pt', 'H'],
+    basePrice: 3100,
+    rarity: 5,
+    category: 'mecha',
+    primaryElement: 'Pt',
+    scienceNote: 'プラチナの触媒パワーで水素と酸素から電気をつくる！マフラーから出るのはきれいな「水」だけ！',
+  },
+  {
+    id: 'hayabusa_ion_robo',
+    name: 'はやぶさイオンエンジンロボ',
+    formula: 'Xe⁺',
+    emoji: '🛸',
+    ingredients: ['Xe', 'He'],
+    basePrice: 3450,
+    rarity: 5,
+    category: 'cosmic',
+    primaryElement: 'Xe',
+    scienceNote: '小惑星探査機「はやぶさ」は、キセノンガスを電気で加速して青い光を出しながら宇宙を旅したぞ！',
+  },
+  {
+    id: 'nuclear_core_slime',
+    name: '原子力エネルギーコア',
+    formula: 'U-235',
+    emoji: '⚛️',
+    ingredients: ['U', 'N'],
+    basePrice: 3800,
+    rarity: 5,
+    category: 'cosmic',
+    primaryElement: 'U',
+    scienceNote: 'ウランの原子核が分裂すると莫大なエネルギーが生まれる！宇宙探査や発電のすごい科学の力だ。',
+  },
+  {
+    id: 'nihonium_king_robo',
+    name: 'ジャパン・ニホニウム王ロボ',
+    formula: 'Nh (113)',
+    emoji: '🇯🇵',
+    ingredients: ['Nh', 'Au'],
+    basePrice: 6500,
+    rarity: 5,
+    category: 'cosmic',
+    primaryElement: 'Nh',
+    scienceNote: '日本の理化学研究所が発見した113番元素ニホニウムと金が合体！日本の科学技術が生んだ伝説のロボ！',
+  },
+  {
+    id: 'oganesson_galaxy_robo',
+    name: 'ラスボス・オガネソン銀河ロボ',
+    formula: 'Og (118)',
+    emoji: '🌌',
+    ingredients: ['Og', 'Ne'],
+    basePrice: 7800,
+    rarity: 5,
+    category: 'cosmic',
+    primaryElement: 'Og',
+    scienceNote: '周期表の最後118番オガネソンとネオンが共鳴！未知の超重元素パワーで銀河を照らす究極ロボ！',
+  },
 ];
 
 export const RECIPE_BY_ID: Record<string, RecipeItem> = Object.fromEntries(
@@ -559,16 +741,26 @@ export function resolveRecipe(
   const tierScore = (tier: string) => (tier === 'rare' ? 3 : tier === 'intermediate' ? 2 : 1);
   const combinedTier = tierScore(a.tier) + tierScore(b.tier);
 
-  const isMetalPair =
-    (a.category === 'metal' || a.category === 'precious' || a.category === 'alkali') &&
-    (b.category === 'metal' || b.category === 'precious' || b.category === 'alkali');
+  const isMetalCat = (cat: string) =>
+    cat === 'metal' || cat === 'precious' || cat === 'alkali' || cat === 'alkaline_earth' || cat === 'post_transition';
+  const isMetalPair = isMetalCat(a.category) && isMetalCat(b.category);
   const hasNobleGas = a.category === 'noble_gas' || b.category === 'noble_gas';
+  const hasActinide = a.category === 'actinide' || b.category === 'actinide';
+  const hasLanthanide = a.category === 'lanthanide' || b.category === 'lanthanide';
 
   let suffix = '複合スライム';
   let emoji = '🧬';
   let scienceNote = `${sorted[0].name}(${sorted[0].symbol})と${sorted[1].name}(${sorted[1].symbol})がまざった未知の複合スライム！それぞれの性質をあわせ持っているぞ。`;
 
-  if (isMetalPair) {
+  if (hasActinide) {
+    suffix = '原子核コアスライム';
+    emoji = '⚛️';
+    scienceNote = `超エネルギーを持つアクチノイドと${sorted[0].category === 'actinide' ? sorted[1].name : sorted[0].name}が融合した高エネルギースライム！`;
+  } else if (hasLanthanide) {
+    suffix = 'レアアース結晶スライム';
+    emoji = '💎';
+    scienceNote = `ハイテク機器に欠かせないレアアース（ランタノイド）と${sorted[0].category === 'lanthanide' ? sorted[1].name : sorted[0].name}のきらめく結晶！`;
+  } else if (isMetalPair) {
     suffix = '合金スライム';
     emoji = '⚙️';
     scienceNote = `${sorted[0].name}と${sorted[1].name}をとかして混ぜたオリジナル合金！金属は混ぜ合わせると新しい強さや色が生まれるよ。`;

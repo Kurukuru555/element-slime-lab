@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Atom, BookOpen, Sparkles, X, Lock } from 'lucide-react';
 import { ElementId, GameState, RecipeItem } from '../types/game';
-import { ELEMENT_LIST, ELEMENTS, MINI_PERIODIC_POSITIONS } from '../data/elements';
+import { ELEMENT_LIST, ELEMENTS } from '../data/elements';
 import { RECIPES } from '../data/recipes';
 import { sound } from '../utils/sound';
 
@@ -26,65 +26,107 @@ export const EncyclopediaTab: React.FC<EncyclopediaTabProps> = ({ state }) => {
     return true;
   });
 
-  // Build 6x8 mini periodic table grid
-  const gridCells: (ElementId | null)[][] = Array.from({ length: 6 }, () =>
-    Array.from({ length: 8 }, () => null)
+  // Build full 9x18 periodic table grid (rows 1..7 + Lanthanides row 8 + Actinides row 9)
+  const gridCells: (ElementId | null)[][] = Array.from({ length: 9 }, () =>
+    Array.from({ length: 18 }, () => null)
   );
   ELEMENT_LIST.forEach((el) => {
-    const pos = MINI_PERIODIC_POSITIONS[el.id];
-    if (pos) {
-      gridCells[pos.row - 1][pos.col - 1] = el.id;
+    if (el.period >= 1 && el.period <= 9 && el.group >= 1 && el.group <= 18) {
+      gridCells[el.period - 1][el.group - 1] = el.id;
     }
   });
 
   const activeEl = selectedElement ? ELEMENTS[selectedElement] : null;
+  const elementCompPct = Math.round((state.discoveredElements.length / ELEMENT_LIST.length) * 100);
 
   return (
     <div className="px-3 pt-3 space-y-4">
-      {/* ミニ元素周期表ビュー */}
+      {/* 本格・全118元素周期表ビュー */}
       <section className="rounded-3xl p-3.5 bg-slate-900/95 border border-cyan-500/35 shadow-lg">
-        <div className="flex items-center justify-between mb-2">
+        <div className="flex items-center justify-between mb-1.5">
           <h2 className="text-sm font-black text-cyan-200 flex items-center gap-1.5">
             <Atom className="w-4 h-4 text-cyan-400" />
-            ミニ元素周期表
+            全118元素・周期表
           </h2>
-          <span className="text-[11px] font-bold text-cyan-300">
-            発見 {state.discoveredElements.length} / {ELEMENT_LIST.length}
+          <span className="text-[11px] font-bold text-cyan-300 tabular-nums">
+            発見 {state.discoveredElements.length} / {ELEMENT_LIST.length} ({elementCompPct}%)
           </span>
         </div>
-        <p className="text-[11px] text-slate-400 mb-2.5">
-          元素カードをタップすると、原子番号・ひみつ・身近な使い道が読めるよ！
+
+        <div className="h-1.5 rounded-full bg-slate-950 overflow-hidden mb-2">
+          <div
+            className="h-full rounded-full bg-gradient-to-r from-cyan-400 via-emerald-400 to-fuchsia-400 transition-all duration-500"
+            style={{ width: `${elementCompPct}%` }}
+          />
+        </div>
+
+        <p className="text-[10px] text-slate-400 mb-2">
+          ← 左右にスクロールして全118元素が見られるよ！タップすると原子番号・ひみつが読めるぞ！
         </p>
 
-        <div className="grid grid-cols-8 gap-1">
-          {gridCells.flatMap((row, rIdx) =>
-            row.map((elId, cIdx) => {
-              if (!elId) {
-                return <div key={`${rIdx}-${cIdx}`} className="aspect-square" />;
-              }
-              const el = ELEMENTS[elId];
-              const isDiscovered = state.discoveredElements.includes(elId);
-              return (
-                <button
-                  key={elId}
-                  onClick={() => {
-                    sound.playTap();
-                    setSelectedElement(elId);
-                  }}
-                  className={`aspect-square rounded-lg border flex flex-col items-center justify-center p-0.5 transition active:scale-95 ${
-                    isDiscovered
-                      ? `bg-gradient-to-b ${el.bgGradient} ${el.borderColor} text-white shadow-sm`
-                      : 'bg-slate-950/70 border-slate-800 text-slate-600'
-                  }`}
+        <div className="overflow-x-auto pb-2 -mx-1 px-1">
+          <div className="min-w-[680px] space-y-1">
+            {gridCells.map((row, rIdx) => (
+              <React.Fragment key={rIdx}>
+                {rIdx === 7 && (
+                  <div className="h-2 flex items-center text-[9px] text-pink-300/80 font-bold pl-1">
+                    ▼ ランタノイド (57〜71) ／ アクチノイド (89〜103)
+                  </div>
+                )}
+                <div
+                  className="grid gap-0.5"
+                  style={{ gridTemplateColumns: 'repeat(18, minmax(0, 1fr))' }}
                 >
-                  <span className="text-[8px] font-mono leading-none opacity-80">
-                    {el.atomicNumber}
-                  </span>
-                  <span className="text-xs font-black leading-tight">{el.symbol}</span>
-                </button>
-              );
-            })
-          )}
+                  {row.map((elId, cIdx) => {
+                    if (!elId) {
+                      if (rIdx === 5 && cIdx === 2) {
+                        return (
+                          <div
+                            key={`${rIdx}-${cIdx}`}
+                            className="h-9 rounded bg-pink-500/15 border border-pink-400/30 flex items-center justify-center text-[8px] font-bold text-pink-300"
+                          >
+                            57-71
+                          </div>
+                        );
+                      }
+                      if (rIdx === 6 && cIdx === 2) {
+                        return (
+                          <div
+                            key={`${rIdx}-${cIdx}`}
+                            className="h-9 rounded bg-rose-500/15 border border-rose-400/30 flex items-center justify-center text-[8px] font-bold text-rose-300"
+                          >
+                            89-103
+                          </div>
+                        );
+                      }
+                      return <div key={`${rIdx}-${cIdx}`} className="h-9" />;
+                    }
+                    const el = ELEMENTS[elId];
+                    const isDiscovered = state.discoveredElements.includes(elId);
+                    return (
+                      <button
+                        key={elId}
+                        onClick={() => {
+                          sound.playTap();
+                          setSelectedElement(elId);
+                        }}
+                        className={`h-9 rounded border flex flex-col items-center justify-center px-0.5 transition active:scale-95 ${
+                          isDiscovered
+                            ? `bg-gradient-to-b ${el.bgGradient} ${el.borderColor} text-white shadow-sm`
+                            : 'bg-slate-950/75 border-slate-800 text-slate-500 hover:border-slate-600'
+                        }`}
+                      >
+                        <span className="text-[7px] font-mono leading-none opacity-80">
+                          {el.atomicNumber}
+                        </span>
+                        <span className="text-[11px] font-black leading-tight">{el.symbol}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </React.Fragment>
+            ))}
+          </div>
         </div>
       </section>
 

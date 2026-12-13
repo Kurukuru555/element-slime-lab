@@ -1,18 +1,4 @@
-export type ElementId =
-  | 'H'
-  | 'He'
-  | 'C'
-  | 'N'
-  | 'O'
-  | 'Ne'
-  | 'Na'
-  | 'Al'
-  | 'Si'
-  | 'Cl'
-  | 'Fe'
-  | 'Cu'
-  | 'Ag'
-  | 'Au';
+export type ElementId = string;
 
 export type ElementTier = 'basic' | 'intermediate' | 'rare';
 
@@ -20,10 +6,14 @@ export type ElementCategory =
   | 'nonmetal'
   | 'noble_gas'
   | 'alkali'
+  | 'alkaline_earth'
   | 'metal'
+  | 'post_transition'
   | 'metalloid'
   | 'halogen'
-  | 'precious';
+  | 'precious'
+  | 'lanthanide'
+  | 'actinide';
 
 export interface ElementMaster {
   id: ElementId;
