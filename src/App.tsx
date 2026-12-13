@@ -423,9 +423,16 @@ export default function App() {
 
     const checkScreenTime = () => {
       if (document.hidden) return;
-      // 勉強タイマー起動中は机に置いて勉強しているだけなので監視を一時スキップ
-      if (state.studyTimer.isRunning) {
-        guard.lastSeenAt = Date.now();
+      // 宿題タイマー・ゲームタイマー起動中は机に置いているため監視をリセット＆一時休止
+      if (state.studyTimer.isRunning || state.screenTimer.isRunning) {
+        const now = Date.now();
+        guard = {
+          sessionStartAt: now,
+          lastSeenAt: now,
+          lastHiddenAt: null,
+          warned: false,
+          lastPenaltyMinute: 3,
+        };
         saveGuard(guard);
         return;
       }
@@ -516,7 +523,7 @@ export default function App() {
       window.removeEventListener('pagehide', handlePageHide);
       window.clearInterval(intervalId);
     };
-  }, [showParentDashboard, state.studyTimer.isRunning, deductGold]);
+  }, [showParentDashboard, state.studyTimer.isRunning, state.screenTimer.isRunning, deductGold]);
 
   // Pop up a fun element quiz every ~3 minutes while playing (non-intrusive)
   useEffect(() => {
