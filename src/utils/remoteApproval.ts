@@ -17,8 +17,98 @@ export interface RemoteFamilyState {
   screenLimitMinutes: number;
   parentNtfyTopic: string;
   childNtfyTopic: string;
+  parentPushCount?: number;
+  childPushCount?: number;
+  vapidPublicKey?: string;
   requests: RemoteApprovalRequest[];
   updatedAt: number;
+}
+
+function urlBase64ToUint8Array(base64String: string): Uint8Array {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = window.atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; ++i) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+  return outputArray;
+}
+
+export async function subscribeNativePush(params: {
+  familyId: string;
+  role: 'parent' | 'child';
+  pin?: string;
+  vapidPublicKey?: string;
+}): Promise<{ ok: boolean; message: string; family?: RemoteFamilyState }> {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+    return {
+      ok: false,
+      message:
+        'このブラウザではプッシュ通知が使えません。iPhoneの場合はSafariの共有ボタン→「ホーム画面に追加」してから開いてお試しください！',
+    };
+  }
+
+  const permission = await Notification.requestPermission();
+  if (permission !== 'granted') {
+    return {
+      ok: false,
+      message: '通知が許可されませんでした。スマホの設定から通知をオンにしてね！',
+    };
+  }
+
+  let publicKey = params.vapidPublicKey;
+  if (!publicKey) {
+    const family = await fetchFamilyState(params.familyId);
+    publicKey = family?.vapidPublicKey;
+  }
+  if (!publicKey) {
+    return { ok: false, message: 'サーバーから通知キーを取得できませんでした' };
+  }
+
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(publicKey) as unknown as BufferSource,
+      });
+    }
+
+    const res = await fetch(API_PATH, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'subscribePush',
+        familyId: params.familyId,
+        role: params.role,
+        pin: params.pin,
+        subscription: sub.toJSON(),
+      }),
+    });
+
+    const data = (await res.json()) as {
+      ok?: boolean;
+      error?: string;
+      family?: RemoteFamilyState;
+    };
+
+    if (!res.ok || !data.ok) {
+      return { ok: false, message: data.error || '通知の登録に失敗しました' };
+    }
+
+    return {
+      ok: true,
+      message: '🔔 プッシュ通知をONにしたよ！アプリを閉じていても通知が届くぞ！',
+      family: data.family,
+    };
+  } catch {
+    return {
+      ok: false,
+      message: '通知登録に失敗しました。ページを再読み込みしてもう一度お試しください。',
+    };
+  }
 }
 
 const API_PATH = '/api/approvals';

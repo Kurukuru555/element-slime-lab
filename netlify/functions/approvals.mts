@@ -1,8 +1,18 @@
 import type { Config, Context } from '@netlify/functions';
 import { getStore } from '@netlify/blobs';
+import webpush from 'web-push';
 
 type RequestKind = 'mission' | 'study' | 'screen' | 'test';
 type RequestStatus = 'pending' | 'approved' | 'rejected' | 'claimed';
+
+interface StoredPushSubscription {
+  endpoint: string;
+  expirationTime?: number | null;
+  keys: {
+    p256dh: string;
+    auth: string;
+  };
+}
 
 interface ApprovalRequest {
   id: string;
@@ -21,8 +31,15 @@ interface FamilyData {
   screenLimitMinutes: number;
   parentNtfyTopic: string;
   childNtfyTopic: string;
+  parentPushSubs?: StoredPushSubscription[];
+  childPushSubs?: StoredPushSubscription[];
   requests: ApprovalRequest[];
   updatedAt: number;
+}
+
+interface VapidKeys {
+  publicKey: string;
+  privateKey: string;
 }
 
 function sanitizeFamilyId(raw: string | null | undefined): string {
@@ -33,6 +50,59 @@ function sanitizeFamilyId(raw: string | null | undefined): string {
 function sanitizeTopic(raw: string | null | undefined): string {
   if (!raw) return '';
   return raw.trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+}
+
+async function getOrCreateVapidKeys(
+  store: ReturnType<typeof getStore>
+): Promise<VapidKeys> {
+  const key = 'system/vapid-keys';
+  const existing = (await store.get(key, {
+    type: 'json',
+    consistency: 'strong',
+  })) as VapidKeys | null;
+
+  if (existing?.publicKey && existing?.privateKey) {
+    return existing;
+  }
+
+  const generated = webpush.generateVAPIDKeys();
+  const keys: VapidKeys = {
+    publicKey: generated.publicKey,
+    privateKey: generated.privateKey,
+  };
+  await store.setJSON(key, keys);
+  return keys;
+}
+
+async function sendWebPush(
+  subs: StoredPushSubscription[] | undefined,
+  payload: { title: string; body: string; url: string },
+  vapid: VapidKeys
+): Promise<{ sentCount: number; validSubs: StoredPushSubscription[] }> {
+  const list = Array.isArray(subs) ? subs : [];
+  if (list.length === 0) return { sentCount: 0, validSubs: [] };
+
+  webpush.setVapidDetails('mailto:slime-lab@example.com', vapid.publicKey, vapid.privateKey);
+
+  let sentCount = 0;
+  const validSubs: StoredPushSubscription[] = [];
+  const bodyStr = JSON.stringify(payload);
+
+  for (const sub of list) {
+    try {
+      await webpush.sendNotification(sub, bodyStr);
+      sentCount += 1;
+      validSubs.push(sub);
+    } catch (err: unknown) {
+      const statusCode = (err as { statusCode?: number })?.statusCode;
+      // Remove expired/unsubscribed endpoints (404/410)
+      if (statusCode !== 404 && statusCode !== 410) {
+        validSubs.push(sub);
+      }
+    }
+  }
+
+  return { sentCount, validSubs };
 }
 
 async function sendNtfy(
@@ -49,9 +119,7 @@ async function sendNtfy(
       Priority: 'high',
       Tags: 'test_tube',
     };
-    if (clickUrl) {
-      headers.Click = clickUrl;
-    }
+    if (clickUrl) headers.Click = clickUrl;
     const res = await fetch(`https://ntfy.sh/${encodeURIComponent(cleanTopic)}`, {
       method: 'POST',
       headers,
@@ -70,17 +138,22 @@ function defaultFamilyData(familyId: string): FamilyData {
     screenLimitMinutes: 30,
     parentNtfyTopic: '',
     childNtfyTopic: '',
+    parentPushSubs: [],
+    childPushSubs: [],
     requests: [],
     updatedAt: Date.now(),
   };
 }
 
-function toPublicFamilyResponse(data: FamilyData) {
+function toPublicFamilyResponse(data: FamilyData, vapidPublicKey: string) {
   return {
     familyId: data.familyId,
     screenLimitMinutes: data.screenLimitMinutes,
     parentNtfyTopic: data.parentNtfyTopic,
     childNtfyTopic: data.childNtfyTopic,
+    parentPushCount: (data.parentPushSubs ?? []).length,
+    childPushCount: (data.childPushSubs ?? []).length,
+    vapidPublicKey,
     requests: data.requests,
     updatedAt: data.updatedAt,
   };
@@ -88,6 +161,7 @@ function toPublicFamilyResponse(data: FamilyData) {
 
 export default async (req: Request, context: Context) => {
   const store = getStore({ name: 'slime-lab-approvals', consistency: 'strong' });
+  const vapid = await getOrCreateVapidKeys(store);
   const url = new URL(req.url);
   const siteOrigin = context.site?.url || url.origin;
 
@@ -102,7 +176,7 @@ export default async (req: Request, context: Context) => {
     })) as FamilyData | null;
 
     const data = existing ?? defaultFamilyData(familyId);
-    return Response.json(toPublicFamilyResponse(data), {
+    return Response.json(toPublicFamilyResponse(data, vapid.publicKey), {
       headers: { 'cache-control': 'no-store' },
     });
   }
@@ -130,8 +204,52 @@ export default async (req: Request, context: Context) => {
     consistency: 'strong',
   })) as FamilyData | null;
   const data: FamilyData = existing ?? defaultFamilyData(familyId);
+  if (!data.parentPushSubs) data.parentPushSubs = [];
+  if (!data.childPushSubs) data.childPushSubs = [];
 
-  // 1. Child creates a new approval request
+  // 1. Subscribe device to native Web Push (no external app required!)
+  if (action === 'subscribePush') {
+    const role = body.role === 'parent' ? 'parent' : 'child';
+    if (role === 'parent') {
+      const pin = String(body.pin ?? '');
+      if (existing && pin !== data.parentPin) {
+        return Response.json({ error: '暗証番号がちがいます' }, { status: 401 });
+      }
+    }
+
+    const sub = body.subscription as StoredPushSubscription | undefined;
+    if (!sub?.endpoint || !sub?.keys?.p256dh || !sub?.keys?.auth) {
+      return Response.json({ error: 'Invalid push subscription' }, { status: 400 });
+    }
+
+    const list = role === 'parent' ? data.parentPushSubs : data.childPushSubs;
+    const filtered = list.filter((s) => s.endpoint !== sub.endpoint);
+    filtered.push({
+      endpoint: sub.endpoint,
+      expirationTime: sub.expirationTime ?? null,
+      keys: {
+        p256dh: sub.keys.p256dh,
+        auth: sub.keys.auth,
+      },
+    });
+    const trimmed = filtered.slice(-5); // keep up to 5 devices per role
+
+    if (role === 'parent') {
+      data.parentPushSubs = trimmed;
+    } else {
+      data.childPushSubs = trimmed;
+    }
+
+    data.updatedAt = Date.now();
+    await store.setJSON(key, data);
+
+    return Response.json({
+      ok: true,
+      family: toPublicFamilyResponse(data, vapid.publicKey),
+    });
+  }
+
+  // 2. Child creates a new approval request
   if (action === 'create') {
     const kind = String(body.kind ?? 'mission') as RequestKind;
     const title = String(body.title ?? '承認リクエスト').slice(0, 80);
@@ -141,7 +259,6 @@ export default async (req: Request, context: Context) => {
         ? (body.payload as Record<string, unknown>)
         : {};
 
-    // Sync parentPin on first initialization if provided and untouched
     if (!existing && typeof body.initialPin === 'string' && /^\d{4}$/.test(body.initialPin)) {
       data.parentPin = body.initialPin;
     }
@@ -158,11 +275,21 @@ export default async (req: Request, context: Context) => {
 
     data.requests = [newReq, ...data.requests].slice(0, 40);
     data.updatedAt = Date.now();
+
+    const parentUrl = `${siteOrigin}/?parent=1&family=${encodeURIComponent(familyId)}`;
+    const pushRes = await sendWebPush(
+      data.parentPushSubs,
+      {
+        title: `🧪 スライム研究所：${title}`,
+        body: `${detail}\nタップして承認画面を開けます`,
+        url: parentUrl,
+      },
+      vapid
+    );
+    data.parentPushSubs = pushRes.validSubs;
     await store.setJSON(key, data);
 
-    // Push notification to parent's smartphone via ntfy
-    const parentUrl = `${siteOrigin}/?parent=1&family=${encodeURIComponent(familyId)}`;
-    const notified = await sendNtfy(
+    const ntfyOk = await sendNtfy(
       data.parentNtfyTopic,
       'Slime Lab: Approval Needed',
       `【スライム研究所】\n${title}\n${detail}\nタップして承認画面を開けます`,
@@ -172,12 +299,12 @@ export default async (req: Request, context: Context) => {
     return Response.json({
       ok: true,
       request: newReq,
-      notified,
-      family: toPublicFamilyResponse(data),
+      notified: pushRes.sentCount > 0 || ntfyOk,
+      family: toPublicFamilyResponse(data, vapid.publicKey),
     });
   }
 
-  // 2. Parent approves or rejects a request
+  // 3. Parent approves or rejects a request
   if (action === 'decide') {
     const pin = String(body.pin ?? '');
     if (pin !== data.parentPin) {
@@ -191,17 +318,33 @@ export default async (req: Request, context: Context) => {
       return Response.json({ error: 'リクエストが見つかりません' }, { status: 404 });
     }
     if (target.status !== 'pending') {
-      return Response.json({ ok: true, family: toPublicFamilyResponse(data) });
+      return Response.json({ ok: true, family: toPublicFamilyResponse(data, vapid.publicKey) });
     }
 
     target.status = decision;
     target.decidedAt = Date.now();
     data.updatedAt = Date.now();
+
+    const childUrl = `${siteOrigin}/`;
+    const pushRes = await sendWebPush(
+      data.childPushSubs,
+      {
+        title:
+          decision === 'approved'
+            ? '🎉 おうちの人から承認されたよ！'
+            : '📣 もう一度チェックしてね！',
+        body:
+          decision === 'approved'
+            ? `「${target.title}」のごほうびが届いたよ！タップして受け取ろう！`
+            : `「${target.title}」を確認してみてね`,
+        url: childUrl,
+      },
+      vapid
+    );
+    data.childPushSubs = pushRes.validSubs;
     await store.setJSON(key, data);
 
-    // Push notification to child's smartphone via ntfy
-    const childUrl = `${siteOrigin}/`;
-    const notifiedChild = await sendNtfy(
+    const ntfyOk = await sendNtfy(
       data.childNtfyTopic,
       decision === 'approved' ? 'Slime Lab: Approved!' : 'Slime Lab: Try Again',
       decision === 'approved'
@@ -212,12 +355,12 @@ export default async (req: Request, context: Context) => {
 
     return Response.json({
       ok: true,
-      notifiedChild,
-      family: toPublicFamilyResponse(data),
+      notifiedChild: pushRes.sentCount > 0 || ntfyOk,
+      family: toPublicFamilyResponse(data, vapid.publicKey),
     });
   }
 
-  // 3. Child marks approved/rejected requests as claimed/acknowledged
+  // 4. Child marks approved/rejected requests as claimed
   if (action === 'claim') {
     const ids = Array.isArray(body.requestIds) ? body.requestIds.map(String) : [];
     let changed = false;
@@ -231,13 +374,12 @@ export default async (req: Request, context: Context) => {
       data.updatedAt = Date.now();
       await store.setJSON(key, data);
     }
-    return Response.json({ ok: true, family: toPublicFamilyResponse(data) });
+    return Response.json({ ok: true, family: toPublicFamilyResponse(data, vapid.publicKey) });
   }
 
-  // 4. Parent updates settings (screen limit, ntfy topics, PIN)
+  // 5. Parent updates settings
   if (action === 'updateSettings') {
     const pin = String(body.pin ?? '');
-    // Allow initial setup if family doesn't exist yet
     if (existing && pin !== data.parentPin) {
       return Response.json({ error: '暗証番号がちがいます' }, { status: 401 });
     }
@@ -258,28 +400,46 @@ export default async (req: Request, context: Context) => {
     data.updatedAt = Date.now();
     await store.setJSON(key, data);
 
-    return Response.json({ ok: true, family: toPublicFamilyResponse(data) });
+    return Response.json({ ok: true, family: toPublicFamilyResponse(data, vapid.publicKey) });
   }
 
-  // 5. Verify PIN (for Parent Dashboard login)
+  // 6. Verify PIN
   if (action === 'verifyPin') {
     const pin = String(body.pin ?? '');
     if (pin !== data.parentPin) {
       return Response.json({ ok: false, error: '暗証番号がちがいます' }, { status: 401 });
     }
-    return Response.json({ ok: true, family: toPublicFamilyResponse(data) });
+    return Response.json({ ok: true, family: toPublicFamilyResponse(data, vapid.publicKey) });
   }
 
-  // 6. Send test notification
+  // 7. Send test notification (Web Push + ntfy)
   if (action === 'testNotify') {
-    const pin = String(body.pin ?? '');
-    if (existing && pin !== data.parentPin) {
-      return Response.json({ error: '暗証番号がちがいます' }, { status: 401 });
-    }
     const target = body.target === 'child' ? 'child' : 'parent';
-    const topic = target === 'child' ? data.childNtfyTopic : data.parentNtfyTopic;
-    const sent = await sendNtfy(
-      topic,
+    if (target === 'parent') {
+      const pin = String(body.pin ?? '');
+      if (existing && pin !== data.parentPin) {
+        return Response.json({ error: '暗証番号がちがいます' }, { status: 401 });
+      }
+    }
+
+    const pushRes = await sendWebPush(
+      target === 'child' ? data.childPushSubs : data.parentPushSubs,
+      {
+        title: '🧪 スライム研究所 テスト通知',
+        body:
+          target === 'child'
+            ? '子どもスマホへのプッシュ通知が届いたよ！'
+            : '親スマホへのプッシュ通知が届きました！',
+        url:
+          target === 'parent'
+            ? `${siteOrigin}/?parent=1&family=${encodeURIComponent(familyId)}`
+            : `${siteOrigin}/`,
+      },
+      vapid
+    );
+
+    const ntfyOk = await sendNtfy(
+      target === 'child' ? data.childNtfyTopic : data.parentNtfyTopic,
       'Slime Lab: Test Notification',
       target === 'child'
         ? '🧪 スライム研究所：子どもスマホへのテスト通知成功！'
@@ -288,7 +448,8 @@ export default async (req: Request, context: Context) => {
         ? `${siteOrigin}/?parent=1&family=${encodeURIComponent(familyId)}`
         : `${siteOrigin}/`
     );
-    return Response.json({ ok: sent });
+
+    return Response.json({ ok: pushRes.sentCount > 0 || ntfyOk, sentPush: pushRes.sentCount });
   }
 
   return Response.json({ error: 'Unknown action' }, { status: 400 });

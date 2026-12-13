@@ -20,6 +20,7 @@ import {
   createRemoteApproval,
   fetchFamilyState,
   RemoteApprovalRequest,
+  subscribeNativePush,
   updateRemoteFamilySettings,
 } from './utils/remoteApproval';
 import { sound } from './utils/sound';
@@ -73,6 +74,9 @@ export default function App() {
   // Remote approval state
   const [pendingRemoteList, setPendingRemoteList] = useState<RemoteApprovalRequest[]>([]);
   const [sendingRemote, setSendingRemote] = useState(false);
+  const [childPushEnabled, setChildPushEnabled] = useState(
+    () => typeof Notification !== 'undefined' && Notification.permission === 'granted'
+  );
   const processingIdsRef = useRef<Set<string>>(new Set());
 
   // Parent PIN lock state (3-minute optional session unlock)
@@ -309,6 +313,21 @@ export default function App() {
     showToast('🔒 おやロックをかけたよ！');
   };
 
+  const handleEnableChildPush = async () => {
+    sound.playTap();
+    const res = await subscribeNativePush({
+      familyId: state.familyId,
+      role: 'child',
+    });
+    if (res.ok) {
+      setChildPushEnabled(true);
+      sound.playSynthesisSuccess();
+    } else {
+      sound.playError();
+    }
+    showToast(res.message);
+  };
+
   // Render Parent Dashboard if ?parent=1 or opened from settings
   if (showParentDashboard) {
     return (
@@ -350,6 +369,8 @@ export default function App() {
           state={state}
           timeInfo={timeInfo}
           isParentUnlocked={isParentUnlocked}
+          childPushEnabled={childPushEnabled}
+          onEnableChildPush={handleEnableChildPush}
           onLockParent={handleLockParent}
           onOpenPinSettings={handleOpenPinSettings}
           onToggleMute={toggleMute}

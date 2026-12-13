@@ -17,6 +17,7 @@ import {
   fetchFamilyState,
   RemoteFamilyState,
   sendTestNotification,
+  subscribeNativePush,
   updateRemoteFamilySettings,
   verifyRemotePin,
 } from '../utils/remoteApproval';
@@ -50,6 +51,26 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
   const [childTopic, setChildTopic] = useState('');
   const [screenMin, setScreenMin] = useState('30');
   const [newPin, setNewPin] = useState('');
+  const [subscribingPush, setSubscribingPush] = useState(false);
+
+  const handleEnableParentPush = async () => {
+    if (!verifiedPin) return;
+    setSubscribingPush(true);
+    const res = await subscribeNativePush({
+      familyId,
+      role: 'parent',
+      pin: verifiedPin,
+      vapidPublicKey: familyData?.vapidPublicKey,
+    });
+    setSubscribingPush(false);
+    if (res.family) setFamilyData(res.family);
+    if (res.ok) {
+      sound.playSynthesisSuccess();
+    } else {
+      sound.playError();
+    }
+    setStatusMsg(res.message);
+  };
 
   const parentShareUrl = `${window.location.origin}${window.location.pathname}?parent=1&family=${encodeURIComponent(
     familyId
@@ -352,72 +373,56 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
               </div>
             </section>
 
-            {/* 遠隔設定・双方向プッシュ通知設定 */}
+            {/* アプリ不要・ワンタップ標準プッシュ通知設定 */}
+            <section className="rounded-3xl p-4 bg-gradient-to-b from-fuchsia-950/50 to-slate-900/95 border border-fuchsia-400/50 space-y-2.5 shadow-xl">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-black text-white flex items-center gap-1.5">
+                  <Bell className="w-4 h-4 text-fuchsia-300" />
+                  親スマホへプッシュ通知（アプリ不要！）
+                </h2>
+                {(familyData?.parentPushCount ?? 0) > 0 && (
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-[10px] font-black text-emerald-300">
+                    ON（{familyData?.parentPushCount}台）
+                  </span>
+                )}
+              </div>
+              <p className="text-[11px] text-slate-300 leading-relaxed">
+                別アプリ不要で、子どもが宿題やミッションを報告するとこのスマホに直接通知が届きます！（※iPhoneはSafariの共有→「ホーム画面に追加」してから開いて押してください）
+              </p>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={handleEnableParentPush}
+                  disabled={subscribingPush}
+                  className="flex-1 py-2.5 rounded-2xl bg-gradient-to-r from-fuchsia-400 to-cyan-400 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 shadow active:scale-95 transition disabled:opacity-60"
+                >
+                  <Bell className="w-4 h-4" />
+                  {subscribingPush ? '登録中…' : '🔔 このスマホの通知をONにする'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleTestNotify('parent')}
+                  className="px-3 py-2.5 rounded-2xl bg-slate-800 border border-slate-700 text-xs font-black text-cyan-300 flex items-center gap-1 active:scale-95 transition shrink-0"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  テスト
+                </button>
+              </div>
+            </section>
+
+            {/* 遠隔設定・暗証番号変更 */}
             <form
               onSubmit={handleSaveSettings}
               className="rounded-3xl p-4 bg-slate-900/95 border border-slate-700 space-y-3.5"
             >
               <h2 className="text-sm font-black text-white flex items-center gap-1.5">
-                <Bell className="w-4 h-4 text-fuchsia-400" />
-                双方向プッシュ通知（ntfy）＆ 遠隔設定
+                <Gamepad2 className="w-4 h-4 text-indigo-400" />
+                遠隔ゲーム時間・暗証番号の設定
               </h2>
-
-              <p className="text-[11px] text-slate-400 leading-relaxed">
-                無料アプリ <strong>ntfy</strong>（iPhone/Android）に同じトピック名を登録すると、報告・承認のたびにスマホへプッシュ通知が届きます！
-              </p>
-
-              {/* 親通知トピック */}
-              <div>
-                <label className="text-xs font-bold text-slate-200 block mb-1">
-                  👩👨 親のスマホ通知トピック名（半角英数字）
-                </label>
-                <div className="flex gap-1.5">
-                  <input
-                    type="text"
-                    value={parentTopic}
-                    onChange={(e) => setParentTopic(e.target.value)}
-                    placeholder={`例: slime-parent-${familyId.toLowerCase()}`}
-                    className="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white outline-none focus:border-cyan-400"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => handleTestNotify('parent')}
-                    className="px-2.5 py-2 rounded-xl bg-slate-800 border border-slate-700 text-[11px] font-bold text-cyan-300 flex items-center gap-1 shrink-0"
-                  >
-                    <Send className="w-3 h-3" />
-                    テスト
-                  </button>
-                </div>
-              </div>
-
-              {/* 子通知トピック */}
-              <div>
-                <label className="text-xs font-bold text-slate-200 block mb-1">
-                  👦 子どものスマホ通知トピック名（任意）
-                </label>
-                <div className="flex gap-1.5">
-                  <input
-                    type="text"
-                    value={childTopic}
-                    onChange={(e) => setChildTopic(e.target.value)}
-                    placeholder={`例: slime-child-${familyId.toLowerCase()}`}
-                    className="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white outline-none focus:border-cyan-400"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => handleTestNotify('child')}
-                    className="px-2.5 py-2 rounded-xl bg-slate-800 border border-slate-700 text-[11px] font-bold text-emerald-300 flex items-center gap-1 shrink-0"
-                  >
-                    <Send className="w-3 h-3" />
-                    テスト
-                  </button>
-                </div>
-              </div>
 
               {/* 遠隔ゲーム制限時間 */}
               <div>
                 <label className="text-xs font-bold text-slate-200 flex items-center gap-1 mb-1">
-                  <Gamepad2 className="w-3.5 h-3.5 text-indigo-400" />
                   今日のゲーム・テレビ制限時間（遠隔反映）
                 </label>
                 <div className="grid grid-cols-5 gap-1 mb-1.5">

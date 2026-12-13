@@ -1,5 +1,5 @@
 import React from 'react';
-import { Volume2, VolumeX, Sparkles, Clock, AlertTriangle, Lock, Unlock } from 'lucide-react';
+import { Volume2, VolumeX, Sparkles, Clock, AlertTriangle, Lock, Unlock, Bell } from 'lucide-react';
 import { TimeMultiplierInfo, getCurrentSeasonBonus, getLabRank } from '../utils/gameLogic';
 import { GameState } from '../types/game';
 
@@ -7,6 +7,8 @@ interface HeaderProps {
   state: GameState;
   timeInfo: TimeMultiplierInfo;
   isParentUnlocked: boolean;
+  childPushEnabled: boolean;
+  onEnableChildPush: () => void;
   onLockParent: () => void;
   onOpenPinSettings: () => void;
   onToggleMute: () => void;
@@ -16,6 +18,8 @@ export const Header: React.FC<HeaderProps> = ({
   state,
   timeInfo,
   isParentUnlocked,
+  childPushEnabled,
+  onEnableChildPush,
   onLockParent,
   onOpenPinSettings,
   onToggleMute,
@@ -52,6 +56,18 @@ export const Header: React.FC<HeaderProps> = ({
             </span>
             <span className="text-[10px] font-bold text-amber-200/80">G</span>
           </div>
+          <button
+            onClick={onEnableChildPush}
+            aria-label="承認プッシュ通知をオンにする"
+            title={childPushEnabled ? '承認通知ON（タップで再登録）' : '承認通知をONにする'}
+            className={`w-8 h-8 rounded-xl border flex items-center justify-center active:scale-95 transition ${
+              childPushEnabled
+                ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-300'
+                : 'bg-slate-800/80 border-slate-700 text-slate-300 hover:border-cyan-400/50'
+            }`}
+          >
+            <Bell className="w-4 h-4" />
+          </button>
           <button
             onClick={isParentUnlocked ? onLockParent : onOpenPinSettings}
             aria-label={isParentUnlocked ? 'おやロックをかける' : 'おや暗証番号を変更'}
