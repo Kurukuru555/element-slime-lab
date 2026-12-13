@@ -75,6 +75,14 @@ export const DAILY_MISSIONS: MissionMaster[] = [
     xpReward: 25,
   },
   {
+    id: 'english',
+    title: '英語（えいご）',
+    emoji: '🌍',
+    description: '英単語やリスニング・スピーキングをがんばった！',
+    baseCount: 3,
+    xpReward: 35,
+  },
+  {
     id: 'cleanup',
     title: 'かたづけ・お手伝い',
     emoji: '🧹',
