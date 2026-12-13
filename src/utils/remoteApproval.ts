@@ -237,7 +237,16 @@ export async function verifyRemotePin(
       error?: string;
       family?: RemoteFamilyState;
     };
-    if (!res.ok) return { ok: false, error: data.error || '暗証番号がちがいます' };
+    if (!res.ok) {
+      return {
+        ok: false,
+        error:
+          data.error ||
+          (res.status === 401
+            ? '暗証番号がちがいます'
+            : `サーバーエラー (${res.status})`),
+      };
+    }
     return { ok: true, family: data.family };
   } catch {
     return { ok: false, error: '通信に失敗しました' };
