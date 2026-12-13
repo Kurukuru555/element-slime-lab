@@ -223,13 +223,14 @@ export async function updateRemoteFamilySettings(params: {
 
 export async function verifyRemotePin(
   familyId: string,
-  pin: string
+  pin: string,
+  initialPin?: string
 ): Promise<{ ok: boolean; error?: string; family?: RemoteFamilyState }> {
   try {
     const res = await fetch(API_PATH, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'verifyPin', familyId, pin }),
+      body: JSON.stringify({ action: 'verifyPin', familyId, pin, initialPin }),
     });
     const data = (await res.json()) as {
       ok?: boolean;

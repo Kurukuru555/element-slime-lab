@@ -1,6 +1,10 @@
 import type { Config, Context } from '@netlify/functions';
 import { getStore } from '@netlify/blobs';
-import webpush from 'web-push';
+import { createRequire } from 'node:module';
+import type * as WebPushType from 'web-push';
+
+const require = createRequire(import.meta.url);
+const webpush = require('web-push') as typeof WebPushType;
 
 type RequestKind = 'mission' | 'study' | 'screen' | 'test';
 type RequestStatus = 'pending' | 'approved' | 'rejected' | 'claimed';
@@ -406,6 +410,13 @@ export default async (req: Request, context: Context) => {
   // 6. Verify PIN
   if (action === 'verifyPin') {
     const pin = String(body.pin ?? '');
+    // If family does not exist yet on server and caller supplies their local initialPin, initialize it!
+    if (!existing && typeof body.initialPin === 'string' && /^\d{4}$/.test(body.initialPin) && pin === body.initialPin) {
+      data.parentPin = body.initialPin;
+      data.updatedAt = Date.now();
+      await store.setJSON(key, data);
+      return Response.json({ ok: true, family: toPublicFamilyResponse(data, vapid.publicKey) });
+    }
     if (pin !== data.parentPin) {
       return Response.json({ ok: false, error: '暗証番号がちがいます' }, { status: 401 });
     }

@@ -110,7 +110,7 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
     }
     setFamilyId(cleanFamily);
 
-    const res = await verifyRemotePin(cleanFamily, pinInput);
+    const res = await verifyRemotePin(cleanFamily, pinInput, localPin);
     if (res.ok && res.family) {
       sound.playSynthesisSuccess();
       setVerifiedPin(pinInput);
