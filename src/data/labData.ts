@@ -92,7 +92,7 @@ export const DAILY_MISSIONS: MissionMaster[] = [
   },
 ];
 
-export const TEST_SUBJECTS: TestSubject[] = ['算数', '国語', '理科', '社会', '漢字・計算'];
+export const TEST_SUBJECTS: TestSubject[] = ['算数', '国語', '理科', '社会', 'その他'];
 
 export const SEASON_BONUSES: SeasonBonus[] = [
   { month: 1,  title: 'お正月ゴールド月間',   emoji: '🎍', description: '金(Au)・銀(Ag)系の売値が1.2倍！',         boostedElements: ['Au', 'Ag'], multiplier: 1.2 },

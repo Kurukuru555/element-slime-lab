@@ -76,7 +76,7 @@ export interface MissionMaster {
   xpReward: number;
 }
 
-export type TestSubject = '算数' | '国語' | '理科' | '社会' | '漢字・計算';
+export type TestSubject = '算数' | '国語' | '理科' | '社会' | 'その他';
 
 export interface TestRecord {
   id: string;
@@ -170,6 +170,7 @@ export interface GameState {
   screenTimer: ScreenTimerState;
   missionLogDate: string; // YYYY-MM-DD
   completedMissionsToday: string[];
+  customMissions: MissionMaster[] | null;
   testHistory: TestRecord[];
   soundMuted: boolean;
   parentPin: string;

@@ -33,6 +33,7 @@ export default function App() {
     toggleMute,
     updateParentPin,
     setFamilyId,
+    setCustomMissions,
     markRemoteClaimed,
     startStudyTimer,
     pauseStudyTimer,
@@ -141,6 +142,15 @@ export default function App() {
       setScreenTimerMinutes(data.screenLimitMinutes);
     }
 
+    // Sync custom daily missions edited by parent
+    if (Array.isArray(data.customMissions) && data.customMissions.length > 0) {
+      const currentJson = JSON.stringify(state.customMissions ?? []);
+      const remoteJson = JSON.stringify(data.customMissions);
+      if (currentJson !== remoteJson) {
+        setCustomMissions(data.customMissions);
+      }
+    }
+
     const pending = data.requests.filter((r) => r.status === 'pending');
     setPendingRemoteList(pending);
 
@@ -156,6 +166,7 @@ export default function App() {
     const processedIds: string[] = [];
     let approvedCount = 0;
     let lastApprovedTitle = '';
+    let lastApprovedBy = 'おうちの人';
 
     for (const req of readyToProcess) {
       processingIdsRef.current.add(req.id);
@@ -164,6 +175,7 @@ export default function App() {
       if (req.status === 'approved') {
         approvedCount += 1;
         lastApprovedTitle = req.title;
+        if (req.decidedBy) lastApprovedBy = req.decidedBy;
         const p = req.payload ?? {};
 
         if (req.kind === 'mission') {
@@ -189,7 +201,8 @@ export default function App() {
         }
       } else if (req.status === 'rejected') {
         sound.playError();
-        showToast(`📣 「${req.title}」はもう一度チェックしてね！`);
+        const who = req.decidedBy || 'おうちの人';
+        showToast(`📣 ${who}より：「${req.title}」はもう一度チェックしてね！`);
       }
     }
 
@@ -208,8 +221,8 @@ export default function App() {
       sound.playIsotopeFanfare();
       showToast(
         approvedCount === 1
-          ? `🎉 おうちの人から承認されたよ！「${lastApprovedTitle}」のごほうびGET！`
-          : `🎉 おうちの人から${approvedCount}件承認されたよ！ごほうびまとめてGET！`
+          ? `🎉 ${lastApprovedBy}から承認されたよ！「${lastApprovedTitle}」のごほうびGET！`
+          : `🎉 ${lastApprovedBy}から${approvedCount}件承認されたよ！ごほうびまとめてGET！`
       );
     }
   }, [
@@ -217,8 +230,10 @@ export default function App() {
     state.familyId,
     state.screenTimer.isRunning,
     state.screenTimer.limitMinutes,
+    state.customMissions,
     state.claimedRemoteIds,
     setScreenTimerMinutes,
+    setCustomMissions,
     completeMission,
     switchStudyMode,
     finishStudyTimer,

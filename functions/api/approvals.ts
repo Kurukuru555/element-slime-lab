@@ -17,6 +17,15 @@ interface Env {
 type RequestKind = 'mission' | 'study' | 'screen' | 'test';
 type RequestStatus = 'pending' | 'approved' | 'rejected' | 'claimed';
 
+interface CustomMissionItem {
+  id: string;
+  title: string;
+  emoji: string;
+  description: string;
+  baseCount: number;
+  xpReward: number;
+}
+
 interface ApprovalRequest {
   id: string;
   kind: RequestKind;
@@ -25,6 +34,7 @@ interface ApprovalRequest {
   status: RequestStatus;
   createdAt: number;
   decidedAt?: number;
+  decidedBy?: string;
   payload: Record<string, unknown>;
 }
 
@@ -36,6 +46,7 @@ interface FamilyData {
   childNtfyTopic: string;
   parentPushSubs: StoredPushSubscription[];
   childPushSubs: StoredPushSubscription[];
+  customMissions?: CustomMissionItem[];
   requests: ApprovalRequest[];
   updatedAt: number;
 }
@@ -112,6 +123,7 @@ function toPublicFamilyResponse(data: FamilyData, vapidPublicKey: string) {
     childNtfyTopic: data.childNtfyTopic,
     parentPushCount: (data.parentPushSubs ?? []).length,
     childPushCount: (data.childPushSubs ?? []).length,
+    customMissions: data.customMissions ?? null,
     vapidPublicKey,
     requests: data.requests,
     updatedAt: data.updatedAt,
@@ -269,6 +281,7 @@ export async function onRequest(context: {
     }
     const requestId = String(body.requestId ?? '');
     const decision = body.decision === 'approved' ? 'approved' : 'rejected';
+    const decidedBy = String(body.decidedBy ?? 'おうちの人').trim().slice(0, 20) || 'おうちの人';
 
     const target = data.requests.find((r) => r.id === requestId);
     if (!target) {
@@ -280,6 +293,7 @@ export async function onRequest(context: {
 
     target.status = decision;
     target.decidedAt = Date.now();
+    target.decidedBy = decidedBy;
     data.updatedAt = Date.now();
 
     const childUrl = `${siteOrigin}/`;
@@ -288,12 +302,12 @@ export async function onRequest(context: {
       {
         title:
           decision === 'approved'
-            ? '🎉 おうちの人から承認されたよ！'
-            : '📣 もう一度チェックしてね！',
+            ? `🎉 ${decidedBy}から承認されたよ！`
+            : `📣 ${decidedBy}からメッセージ！`,
         body:
           decision === 'approved'
             ? `「${target.title}」のごほうびが届いたよ！タップして受け取ろう！`
-            : `「${target.title}」を確認してみてね`,
+            : `「${target.title}」をもう一度確認してみてね`,
         url: childUrl,
       },
       vapid
@@ -343,6 +357,18 @@ export async function onRequest(context: {
     }
     if (typeof body.childNtfyTopic === 'string') {
       data.childNtfyTopic = sanitizeTopic(body.childNtfyTopic);
+    }
+    if (Array.isArray(body.customMissions)) {
+      data.customMissions = (body.customMissions as Record<string, unknown>[])
+        .slice(0, 20)
+        .map((m, idx) => ({
+          id: String(m.id ?? `custom_${Date.now()}_${idx}`).slice(0, 40),
+          title: String(m.title ?? 'ミッション').trim().slice(0, 30) || 'ミッション',
+          emoji: String(m.emoji ?? '⭐').slice(0, 8) || '⭐',
+          description: String(m.description ?? '').trim().slice(0, 60),
+          baseCount: Math.min(5, Math.max(1, Math.round(Number(m.baseCount) || 2))),
+          xpReward: Math.min(100, Math.max(10, Math.round(Number(m.xpReward) || 25))),
+        }));
     }
 
     data.updatedAt = Date.now();

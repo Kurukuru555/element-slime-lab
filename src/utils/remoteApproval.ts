@@ -1,3 +1,5 @@
+import { MissionMaster } from '../types/game';
+
 export type RemoteRequestKind = 'mission' | 'study' | 'screen' | 'test';
 export type RemoteRequestStatus = 'pending' | 'approved' | 'rejected' | 'claimed';
 
@@ -9,6 +11,7 @@ export interface RemoteApprovalRequest {
   status: RemoteRequestStatus;
   createdAt: number;
   decidedAt?: number;
+  decidedBy?: string;
   payload: Record<string, unknown>;
 }
 
@@ -19,6 +22,7 @@ export interface RemoteFamilyState {
   childNtfyTopic: string;
   parentPushCount?: number;
   childPushCount?: number;
+  customMissions?: MissionMaster[] | null;
   vapidPublicKey?: string;
   requests: RemoteApprovalRequest[];
   updatedAt: number;
@@ -158,6 +162,7 @@ export async function decideRemoteApproval(params: {
   pin: string;
   requestId: string;
   decision: 'approved' | 'rejected';
+  decidedBy?: string;
 }): Promise<{ ok: boolean; error?: string; notifiedChild?: boolean; family?: RemoteFamilyState }> {
   try {
     const res = await fetch(API_PATH, {
@@ -202,6 +207,7 @@ export async function updateRemoteFamilySettings(params: {
   screenLimitMinutes?: number;
   parentNtfyTopic?: string;
   childNtfyTopic?: string;
+  customMissions?: MissionMaster[];
 }): Promise<{ ok: boolean; error?: string; family?: RemoteFamilyState }> {
   try {
     const res = await fetch(API_PATH, {

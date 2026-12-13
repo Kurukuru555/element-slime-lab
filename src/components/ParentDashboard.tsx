@@ -11,7 +11,13 @@ import {
   KeyRound,
   ArrowLeft,
   Send,
+  ListChecks,
+  Plus,
+  Trash2,
+  UserCheck,
 } from 'lucide-react';
+import { MissionMaster } from '../types/game';
+import { DAILY_MISSIONS } from '../data/labData';
 import {
   decideRemoteApproval,
   fetchFamilyState,
@@ -34,6 +40,8 @@ interface ParentDashboardProps {
 
 const SAVED_PIN_KEY = 'slime_lab_parent_saved_pin';
 const SAVED_FAMILY_KEY = 'slime_lab_parent_saved_family';
+const SAVED_PARENT_NAME_KEY = 'slime_lab_parent_name';
+const EMOJI_CHOICES = ['⭐', '📖', '🧹', '🎒', '🎹', '🦷', '👟', '🏃', '✏️', '🥗', '🛁', '🐶'];
 
 export const ParentDashboard: React.FC<ParentDashboardProps> = ({
   initialFamilyId,
@@ -46,6 +54,15 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
   const [familyId, setFamilyId] = useState(
     () => localStorage.getItem(SAVED_FAMILY_KEY) || initialFamilyId
   );
+  const [parentName, setParentName] = useState(
+    () => localStorage.getItem(SAVED_PARENT_NAME_KEY) || 'ママ'
+  );
+  const [missionsDraft, setMissionsDraft] = useState<MissionMaster[]>(() => [...DAILY_MISSIONS]);
+  const [missionsLoaded, setMissionsLoaded] = useState(false);
+  const [newMissionTitle, setNewMissionTitle] = useState('');
+  const [newMissionDesc, setNewMissionDesc] = useState('');
+  const [newMissionEmoji, setNewMissionEmoji] = useState('⭐');
+  const [newMissionCount, setNewMissionCount] = useState(2);
   const [pinInput, setPinInput] = useState('');
   const [rememberLogin, setRememberLogin] = useState(true);
   const [autoLoggingIn, setAutoLoggingIn] = useState(
@@ -99,8 +116,16 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
       setParentTopic((prev) => (prev === '' ? data.parentNtfyTopic : prev));
       setChildTopic((prev) => (prev === '' ? data.childNtfyTopic : prev));
       setScreenMin(String(data.screenLimitMinutes));
+      if (!missionsLoaded) {
+        setMissionsDraft(
+          data.customMissions && data.customMissions.length > 0
+            ? data.customMissions
+            : [...DAILY_MISSIONS]
+        );
+        setMissionsLoaded(true);
+      }
     }
-  }, [familyId]);
+  }, [familyId, missionsLoaded]);
 
   // Auto-login on parent's own smartphone if saved PIN exists
   useEffect(() => {
@@ -167,13 +192,20 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
     setAuthError(res.error || '暗証番号がちがいます');
   };
 
+  const handleChangeParentName = (name: string) => {
+    setParentName(name);
+    localStorage.setItem(SAVED_PARENT_NAME_KEY, name);
+  };
+
   const handleDecision = async (requestId: string, decision: 'approved' | 'rejected') => {
     if (!verifiedPin) return;
+    const approver = parentName.trim() || 'おうちの人';
     const res = await decideRemoteApproval({
       familyId,
       pin: verifiedPin,
       requestId,
       decision,
+      decidedBy: approver,
     });
     if (res.ok && res.family) {
       setFamilyData(res.family);
@@ -181,17 +213,59 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
         sound.playSynthesisSuccess();
         setStatusMsg(
           res.notifiedChild
-            ? '✅ 承認しました！子どものスマホに通知＆ごほうびを送ったよ！'
-            : '✅ 承認しました！子どものアプリに自動で届きます！'
+            ? `✅ ${approver}として承認しました！子どものスマホに通知＆ごほうびを送ったよ！`
+            : `✅ ${approver}として承認しました！子どものアプリに自動で届きます！`
         );
       } else {
         sound.playTap();
-        setStatusMsg('❌ やりなおしにしました');
+        setStatusMsg(`❌ ${approver}が「やりなおし」にしました`);
       }
     } else {
       sound.playError();
       setStatusMsg(res.error || '処理に失敗しました');
     }
+  };
+
+  const handleSaveMissions = async () => {
+    if (!verifiedPin) return;
+    const valid = missionsDraft.filter((m) => m.title.trim().length > 0);
+    if (valid.length === 0) {
+      setStatusMsg('ミッションを1つ以上残してください');
+      return;
+    }
+    const res = await updateRemoteFamilySettings({
+      familyId,
+      pin: verifiedPin,
+      customMissions: valid,
+    });
+    if (res.ok && res.family) {
+      setFamilyData(res.family);
+      sound.playUpgrade();
+      setStatusMsg('📝 まいにちミッションを保存しました！子どものスマホに自動反映されます！');
+    } else {
+      sound.playError();
+      setStatusMsg(res.error || 'ミッションの保存に失敗しました');
+    }
+  };
+
+  const handleAddMission = () => {
+    const title = newMissionTitle.trim();
+    if (!title) {
+      setStatusMsg('新しいミッションの名前を入力してください');
+      return;
+    }
+    const added: MissionMaster = {
+      id: `custom_${Date.now()}`,
+      title,
+      emoji: newMissionEmoji,
+      description: newMissionDesc.trim() || 'がんばってやりきった！',
+      baseCount: newMissionCount,
+      xpReward: 15 + newMissionCount * 5,
+    };
+    setMissionsDraft((prev) => [...prev, added]);
+    setNewMissionTitle('');
+    setNewMissionDesc('');
+    sound.playTap();
   };
 
   const handleSaveSettings = async (e: React.FormEvent) => {
@@ -366,6 +440,43 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
                 {statusMsg}
               </div>
             )}
+
+            {/* このスマホはだれ？（パパ・ママ切替） */}
+            <section className="rounded-3xl p-3.5 bg-slate-900/95 border border-slate-700 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-black text-amber-300 flex items-center gap-1.5">
+                  <UserCheck className="w-4 h-4" />
+                  このスマホの承認者（どちらが承認したか記録）
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                {['ママ', 'パパ'].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => {
+                      sound.playTap();
+                      handleChangeParentName(preset);
+                    }}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-black border transition active:scale-95 ${
+                      parentName === preset
+                        ? 'bg-amber-400 text-slate-950 border-amber-300'
+                        : 'bg-slate-950 text-slate-300 border-slate-700'
+                    }`}
+                  >
+                    {preset === 'ママ' ? '👩 ママ' : '👨 パパ'}
+                  </button>
+                ))}
+                <input
+                  type="text"
+                  value={parentName}
+                  onChange={(e) => handleChangeParentName(e.target.value)}
+                  maxLength={12}
+                  placeholder="自由入力"
+                  className="flex-1 px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white outline-none focus:border-amber-400"
+                />
+              </div>
+            </section>
 
             {/* 承認待ちリクエスト一覧 */}
             <section className="rounded-3xl p-4 bg-slate-900/95 border border-cyan-500/40 space-y-3 shadow-xl">
@@ -573,6 +684,166 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
               </button>
             </form>
 
+            {/* まいにちミッションの編集・追加 */}
+            <section className="rounded-3xl p-4 bg-slate-900/95 border border-emerald-500/40 space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-black text-emerald-300 flex items-center gap-1.5">
+                  <ListChecks className="w-4 h-4" />
+                  まいにちミッションの編集・追加
+                </h2>
+                <span className="text-[10px] text-slate-400">子どもの画面に自動反映</span>
+              </div>
+
+              <div className="space-y-2">
+                {missionsDraft.map((m, idx) => (
+                  <div
+                    key={m.id}
+                    className="p-2.5 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-1.5"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <select
+                        value={m.emoji}
+                        onChange={(e) =>
+                          setMissionsDraft((prev) =>
+                            prev.map((item, i) =>
+                              i === idx ? { ...item, emoji: e.target.value } : item
+                            )
+                          )
+                        }
+                        className="w-11 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-center text-base"
+                      >
+                        {Array.from(new Set([m.emoji, ...EMOJI_CHOICES])).map((em) => (
+                          <option key={em} value={em}>
+                            {em}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="text"
+                        value={m.title}
+                        onChange={(e) =>
+                          setMissionsDraft((prev) =>
+                            prev.map((item, i) =>
+                              i === idx ? { ...item, title: e.target.value } : item
+                            )
+                          )
+                        }
+                        className="flex-1 px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-white outline-none focus:border-emerald-400"
+                        placeholder="ミッション名"
+                      />
+                      <select
+                        value={m.baseCount}
+                        onChange={(e) =>
+                          setMissionsDraft((prev) =>
+                            prev.map((item, i) =>
+                              i === idx
+                                ? {
+                                    ...item,
+                                    baseCount: Number(e.target.value),
+                                    xpReward: 15 + Number(e.target.value) * 5,
+                                  }
+                                : item
+                            )
+                          )
+                        }
+                        className="px-2 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-[11px] font-bold text-cyan-300"
+                      >
+                        {[1, 2, 3, 4, 5].map((n) => (
+                          <option key={n} value={n}>
+                            元素×{n}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setMissionsDraft((prev) => prev.filter((_, i) => i !== idx))
+                        }
+                        aria-label="削除"
+                        className="w-8 h-8 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400 shrink-0 active:scale-95"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <input
+                      type="text"
+                      value={m.description}
+                      onChange={(e) =>
+                        setMissionsDraft((prev) =>
+                          prev.map((item, i) =>
+                            i === idx ? { ...item, description: e.target.value } : item
+                          )
+                        )
+                      }
+                      className="w-full px-2.5 py-1 rounded-lg bg-slate-900/70 border border-slate-800 text-[11px] text-slate-300 outline-none focus:border-emerald-400"
+                      placeholder="ひとこと説明（例：ピカピカにできた！）"
+                    />
+                  </div>
+                ))}
+              </div>
+
+              {/* 新しいミッションを追加 */}
+              <div className="p-3 rounded-2xl bg-emerald-950/30 border border-emerald-500/30 space-y-2">
+                <div className="text-[11px] font-black text-emerald-300">＋ 新しいミッションを追加</div>
+                <div className="flex items-center gap-1.5">
+                  <select
+                    value={newMissionEmoji}
+                    onChange={(e) => setNewMissionEmoji(e.target.value)}
+                    className="w-11 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-center text-base"
+                  >
+                    {EMOJI_CHOICES.map((em) => (
+                      <option key={em} value={em}>
+                        {em}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="text"
+                    value={newMissionTitle}
+                    onChange={(e) => setNewMissionTitle(e.target.value)}
+                    placeholder="例：はみがき、ピアノ練習"
+                    className="flex-1 px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white outline-none"
+                  />
+                  <select
+                    value={newMissionCount}
+                    onChange={(e) => setNewMissionCount(Number(e.target.value))}
+                    className="px-2 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-[11px] font-bold text-cyan-300"
+                  >
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <option key={n} value={n}>
+                        元素×{n}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    value={newMissionDesc}
+                    onChange={(e) => setNewMissionDesc(e.target.value)}
+                    placeholder="ひとこと説明（省略OK）"
+                    className="flex-1 px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-200 outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddMission}
+                    className="px-3 py-1.5 rounded-xl bg-emerald-400 text-slate-950 text-xs font-black flex items-center gap-1 shrink-0 active:scale-95"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    追加
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleSaveMissions}
+                className="w-full py-2.5 rounded-2xl bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 font-black text-xs shadow active:scale-95 transition"
+              >
+                ミッション一覧を保存して子どもに反映する
+              </button>
+            </section>
+
             {/* 最近の承認履歴 */}
             {pastRequests.length > 0 && (
               <section className="rounded-3xl p-4 bg-slate-900/95 border border-slate-800 space-y-2">
@@ -590,6 +861,7 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
                         }`}
                       >
                         {r.status === 'rejected' ? 'やりなおし' : '承認済'}
+                        {r.decidedBy ? `（${r.decidedBy}）` : ''}
                       </span>
                     </div>
                   ))}

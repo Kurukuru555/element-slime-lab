@@ -4,6 +4,7 @@ import {
   FacilityId,
   GameState,
   InventoryItem,
+  MissionMaster,
   RecipeItem,
   StudyMode,
   TestSubject,
@@ -83,6 +84,7 @@ export function createInitialState(): GameState {
     },
     missionLogDate: getTodayKey(),
     completedMissionsToday: [],
+    customMissions: null,
     testHistory: [],
     soundMuted: false,
     parentPin: '1234',
@@ -173,6 +175,13 @@ export function useGameState() {
     const clean = familyId.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 32);
     if (!clean) return;
     setState((prev) => ({ ...prev, familyId: clean }));
+  }, []);
+
+  const setCustomMissions = useCallback((missions: MissionMaster[] | null) => {
+    setState((prev) => ({
+      ...prev,
+      customMissions: missions,
+    }));
   }, []);
 
   const markRemoteClaimed = useCallback((ids: string[]) => {
@@ -814,6 +823,7 @@ export function useGameState() {
     toggleMute,
     updateParentPin,
     setFamilyId,
+    setCustomMissions,
     markRemoteClaimed,
     startStudyTimer,
     pauseStudyTimer,

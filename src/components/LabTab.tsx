@@ -511,7 +511,10 @@ export const LabTab: React.FC<LabTabProps> = ({
         </div>
 
         <div className="space-y-2">
-          {DAILY_MISSIONS.map((m) => {
+          {(state.customMissions && state.customMissions.length > 0
+            ? state.customMissions
+            : DAILY_MISSIONS
+          ).map((m) => {
             const doneToday = state.completedMissionsToday.includes(m.id);
             return (
               <div
