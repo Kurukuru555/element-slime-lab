@@ -144,12 +144,20 @@ export interface ScreenTimerState {
   extraMinutesUsed?: number; // count of "+1 min" taps used
 }
 
+export interface ElementMastery {
+  symbolCorrect: number; // 3回正解で記号マスター → 原子番号問題が解放！
+  numberCorrect: number; // 3回正解で原子番号まで完全マスター！
+}
+
 export interface GameState {
   gold: number;
   totalGoldEarned: number;
   xp: number;
   elements: Record<ElementId, number>;
   discoveredElements: ElementId[];
+  elementMastery: Record<ElementId, ElementMastery>;
+  quizRewardDate: string;
+  quizRewardCountToday: number;
   inventory: InventoryItem[];
   discoveredRecipes: Record<string, { normal: boolean; isotope: boolean }>;
   facilities: Record<FacilityId, number>;

@@ -57,7 +57,7 @@ export default function App() {
     upgradeFacility,
     buyElement,
     rollElementGacha,
-    rewardQuizCorrect,
+    recordElementQuizResult,
     claimAchievement,
     debugRefillAllElements,
     debugAddGold,
@@ -86,6 +86,7 @@ export default function App() {
   const [synthesisOutcome, setSynthesisOutcome] = useState<SynthesisOutcome | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const [quizOpen, setQuizOpen] = useState(false);
+  const [quizMode, setQuizMode] = useState<'popup' | 'dojo'>('popup');
   const [toast, setToast] = useState<string | null>(null);
   const [parentMessageCard, setParentMessageCard] = useState<{
     approved: boolean;
@@ -315,6 +316,7 @@ export default function App() {
         return;
       }
       sound.playSelectElement();
+      setQuizMode('popup');
       setQuizOpen(true);
     }, QUIZ_INTERVAL_MS);
     return () => window.clearInterval(id);
@@ -550,7 +552,15 @@ export default function App() {
             />
           )}
 
-          {activeTab === 'dex' && <EncyclopediaTab state={state} />}
+          {activeTab === 'dex' && (
+            <EncyclopediaTab
+              state={state}
+              onOpenQuizDojo={() => {
+                setQuizMode('dojo');
+                setQuizOpen(true);
+              }}
+            />
+          )}
 
           {activeTab === 'records' && (
             <RecordsTab
@@ -627,13 +637,21 @@ export default function App() {
         {/* 子ども用ワクワクあそびかたガイド */}
         <HelpGuideModal open={helpOpen} onClose={() => setHelpOpen(false)} />
 
-        {/* 3分おき抜き打ち元素クイズ */}
+        {/* 抜き打ち＆元素問題モード（ステップアップ学習） */}
         <ElementQuizModal
           open={quizOpen}
+          mode={quizMode}
           discoveredElements={state.discoveredElements}
-          onReward={(gold, xp) => {
-            rewardQuizCorrect(gold, xp);
-            showToast(`⚡ 元素クイズ正解！ +${gold} G ＆ +${xp} XP ゲット！`);
+          elementMastery={state.elementMastery ?? {}}
+          quizCountToday={state.quizRewardCountToday ?? 0}
+          onRecordResult={(elId, stage, isCorrect) => {
+            const res = recordElementQuizResult(elId, stage, isCorrect);
+            if (isCorrect && res.completedMastery) {
+              showToast('👑 記号＆原子番号 完全マスター達成！ +200G ボーナス！');
+            } else if (isCorrect && res.unlockedNumber) {
+              showToast('🌟 記号マスター！つぎから原子番号クイズが解放されたよ！');
+            }
+            return res;
           }}
           onClose={() => setQuizOpen(false)}
         />

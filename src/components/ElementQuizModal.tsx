@@ -1,149 +1,278 @@
 import React, { useMemo, useState } from 'react';
 import confetti from 'canvas-confetti';
-import { Sparkles, HelpCircle, CheckCircle2, XCircle, X } from 'lucide-react';
-import { ElementId, ElementMaster } from '../types/game';
+import { Sparkles, HelpCircle, CheckCircle2, XCircle, X, ArrowRight, Award } from 'lucide-react';
+import { ElementId, ElementMaster, ElementMastery } from '../types/game';
 import { BASIC_ELEMENTS, ELEMENT_LIST, ELEMENTS } from '../data/elements';
 import { sound } from '../utils/sound';
 
+export interface QuizOutcome {
+  goldGained: number;
+  xpGained: number;
+  unlockedNumber: boolean;
+  completedMastery: boolean;
+  dailyLimitReached: boolean;
+}
+
 interface ElementQuizModalProps {
   open: boolean;
+  mode: 'popup' | 'dojo';
   discoveredElements: ElementId[];
-  onReward: (gold: number, xp: number) => void;
+  elementMastery: Record<ElementId, ElementMastery>;
+  quizCountToday: number;
+  onRecordResult: (
+    elementId: ElementId,
+    stage: 'symbol' | 'number',
+    isCorrect: boolean
+  ) => QuizOutcome;
   onClose: () => void;
 }
 
+type QuestionType = 'symbolToName' | 'nameToSymbol' | 'elementToNumber' | 'numberToElement';
+
 interface QuizQuestion {
   target: ElementMaster;
-  mode: 'symbolToName' | 'nameToSymbol';
+  stage: 'symbol' | 'number';
+  qType: QuestionType;
   choices: ElementMaster[];
 }
 
-function generateQuiz(discoveredElements: ElementId[]): QuizQuestion {
-  // Prioritize discovered elements (+ basic elements) so kids feel confident while learning!
+function generateQuiz(
+  discoveredElements: ElementId[],
+  elementMastery: Record<ElementId, ElementMastery>,
+  prevElementId: string | null
+): QuizQuestion {
   const poolIds = Array.from(new Set([...BASIC_ELEMENTS, ...discoveredElements]));
-  const useUndiscovered = Math.random() < 0.2;
-  const targetPool = useUndiscovered
-    ? ELEMENT_LIST
-    : poolIds.map((id) => ELEMENTS[id]).filter(Boolean);
+  const knownElements = poolIds.map((id) => ELEMENTS[id]).filter(Boolean);
 
-  const target = targetPool[Math.floor(Math.random() * targetPool.length)] ?? ELEMENT_LIST[0];
-  const mode: 'symbolToName' | 'nameToSymbol' =
-    Math.random() < 0.5 ? 'symbolToName' : 'nameToSymbol';
+  // Prefer elements not yet fully mastered (avoiding immediate repeat)
+  const unmastered = knownElements.filter((el) => {
+    const m = elementMastery[el.id];
+    return el.id !== prevElementId && (!m || m.symbolCorrect < 3 || m.numberCorrect < 3);
+  });
 
-  // Pick 3 distractors
-  const others = ELEMENT_LIST.filter((e) => e.id !== target.id);
-  const shuffled = [...others].sort(() => Math.random() - 0.5);
-  const distractors = shuffled.slice(0, 3);
+  // 85% from unmastered known elements, 15% from all known (or undiscovered for surprise)
+  const targetPool =
+    unmastered.length > 0 && Math.random() < 0.85
+      ? unmastered
+      : knownElements.filter((e) => e.id !== prevElementId);
+
+  const fallbackPool = targetPool.length > 0 ? targetPool : ELEMENT_LIST;
+  const target = fallbackPool[Math.floor(Math.random() * fallbackPool.length)] ?? ELEMENT_LIST[0];
+
+  const m = elementMastery[target.id] ?? { symbolCorrect: 0, numberCorrect: 0 };
+  // Step 1: 記号を3回覚えるまでは記号問題。3回正解して覚えたら原子番号問題へステップアップ！
+  const stage: 'symbol' | 'number' = m.symbolCorrect >= 3 ? 'number' : 'symbol';
+
+  let qType: QuestionType;
+  if (stage === 'symbol') {
+    qType = Math.random() < 0.5 ? 'symbolToName' : 'nameToSymbol';
+  } else {
+    qType = Math.random() < 0.5 ? 'elementToNumber' : 'numberToElement';
+  }
+
+  // For number questions, pick distractors with somewhat nearby atomic numbers to make it fun & educational
+  let distractors: ElementMaster[];
+  if (stage === 'number') {
+    const nearby = ELEMENT_LIST.filter(
+      (e) => e.id !== target.id && Math.abs(e.atomicNumber - target.atomicNumber) <= 15
+    );
+    const pool = nearby.length >= 3 ? nearby : ELEMENT_LIST.filter((e) => e.id !== target.id);
+    distractors = [...pool].sort(() => Math.random() - 0.5).slice(0, 3);
+  } else {
+    const others = ELEMENT_LIST.filter((e) => e.id !== target.id);
+    distractors = [...others].sort(() => Math.random() - 0.5).slice(0, 3);
+  }
+
   const choices = [target, ...distractors].sort(() => Math.random() - 0.5);
-
-  return { target, mode, choices };
+  return { target, stage, qType, choices };
 }
 
 export const ElementQuizModal: React.FC<ElementQuizModalProps> = ({
   open,
+  mode,
   discoveredElements,
-  onReward,
+  elementMastery,
+  quizCountToday,
+  onRecordResult,
   onClose,
 }) => {
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [outcome, setOutcome] = useState<QuizOutcome | null>(null);
   const [quizSeed, setQuizSeed] = useState(0);
+  const [prevElId, setPrevElId] = useState<string | null>(null);
 
   const quiz = useMemo(
-    () => generateQuiz(discoveredElements),
+    () => generateQuiz(discoveredElements, elementMastery, prevElId),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [open, quizSeed]
+  );
+
+  const symbolMasteredCount = useMemo(
+    () => Object.values(elementMastery).filter((m) => m.symbolCorrect >= 3).length,
+    [elementMastery]
+  );
+  const fullMasteredCount = useMemo(
+    () => Object.values(elementMastery).filter((m) => m.symbolCorrect >= 3 && m.numberCorrect >= 3).length,
+    [elementMastery]
   );
 
   if (!open) return null;
 
   const isAnswered = selectedId !== null;
   const isCorrect = selectedId === quiz.target.id;
-  const rewardGold = 80;
-  const rewardXp = 10;
+  const targetMastery = elementMastery[quiz.target.id] ?? { symbolCorrect: 0, numberCorrect: 0 };
 
   const handleChoose = (el: ElementMaster) => {
     if (isAnswered) return;
     setSelectedId(el.id);
+    const correct = el.id === quiz.target.id;
+    const res = onRecordResult(quiz.target.id, quiz.stage, correct);
+    setOutcome(res);
 
-    if (el.id === quiz.target.id) {
-      sound.playSynthesisSuccess();
-      confetti({
-        particleCount: 55,
-        spread: 65,
-        origin: { y: 0.6 },
-        colors: ['#22d3ee', '#34d399', '#facc15'],
-      });
-      onReward(rewardGold, rewardXp);
+    if (correct) {
+      if (res.unlockedNumber || res.completedMastery) {
+        sound.playIsotopeFanfare();
+        confetti({
+          particleCount: 100,
+          spread: 85,
+          origin: { y: 0.6 },
+          colors: ['#facc15', '#22d3ee', '#34d399', '#f472b6'],
+        });
+      } else {
+        sound.playSynthesisSuccess();
+        confetti({
+          particleCount: 45,
+          spread: 60,
+          origin: { y: 0.6 },
+          colors: ['#22d3ee', '#34d399', '#facc15'],
+        });
+      }
     } else {
       sound.playError();
     }
   };
 
+  const handleNext = () => {
+    sound.playTap();
+    setPrevElId(quiz.target.id);
+    setSelectedId(null);
+    setOutcome(null);
+    setQuizSeed((s) => s + 1);
+  };
+
   const handleClose = () => {
     setSelectedId(null);
+    setOutcome(null);
     setQuizSeed((s) => s + 1);
     onClose();
   };
 
+  const remainRewardToday = Math.max(0, 20 - quizCountToday);
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
-      onClick={isAnswered ? handleClose : undefined}
+      className="fixed inset-0 z-50 flex items-center justify-center p-3.5 bg-black/80 backdrop-blur-sm"
+      onClick={isAnswered && mode === 'popup' ? handleClose : undefined}
     >
       <div
-        className="w-full max-w-sm rounded-3xl p-5 bg-gradient-to-b from-slate-900 to-[#0a132c] border-2 border-cyan-400/75 shadow-2xl shadow-cyan-500/25 relative"
+        className="w-full max-w-sm rounded-3xl p-4 bg-gradient-to-b from-slate-900 to-[#0a132c] border-2 border-cyan-400/75 shadow-2xl shadow-cyan-500/25 relative max-h-[92vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         <button
           onClick={handleClose}
-          aria-label="スキップして閉じる"
+          aria-label="とじる"
           className="absolute top-3.5 right-3.5 w-8 h-8 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-400 hover:text-white"
         >
           <X className="w-4 h-4" />
         </button>
 
-        {/* ヘッダー */}
-        <div className="text-center">
+        {/* ヘッダー＆習熟度ステータス */}
+        <div className="text-center pr-6">
           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400/40 text-[11px] font-black text-cyan-200">
             <HelpCircle className="w-3.5 h-3.5" />
-            ⚡ 博士の抜き打ち元素クイズ！
+            {mode === 'dojo' ? '⚡ 元素問題モード（道場）' : '⚡ 博士の抜き打ち元素クイズ！'}
           </span>
 
-          <div className="mt-3 p-4 rounded-2xl bg-slate-950/85 border border-slate-700">
-            <div className="text-[11px] font-mono text-slate-400">
-              原子番号 {quiz.target.atomicNumber} ・ {quiz.target.categoryLabel}
-            </div>
-            {quiz.mode === 'symbolToName' ? (
-              <>
-                <div className="text-5xl font-black text-cyan-300 my-1.5 tracking-wide">
-                  {quiz.target.symbol}
-                </div>
-                <p className="text-xs font-bold text-slate-200">
-                  この元素記号の名前はどれかな？
-                </p>
-              </>
-            ) : (
-              <>
-                <div className="text-2xl font-black text-amber-300 my-2">
-                  {quiz.target.icon} {quiz.target.name}
-                </div>
-                <div className="text-[11px] text-slate-400 mb-1">（{quiz.target.reading}）</div>
-                <p className="text-xs font-bold text-slate-200">
-                  この元素の記号はどれかな？
-                </p>
-              </>
-            )}
+          <div className="mt-2 flex items-center justify-center gap-2 text-[10px] font-bold">
+            <span className="px-2 py-0.5 rounded-lg bg-slate-950/80 border border-cyan-500/30 text-cyan-200">
+              🌟 記号済 {symbolMasteredCount}/118
+            </span>
+            <span className="px-2 py-0.5 rounded-lg bg-slate-950/80 border border-amber-400/40 text-amber-200">
+              👑 番号まで完全 {fullMasteredCount}/118
+            </span>
           </div>
         </div>
 
+        {/* 問題カード */}
+        <div className="mt-2.5 p-4 rounded-2xl bg-slate-950/85 border border-slate-700 text-center">
+          {/* ステージバッジ */}
+          <div className="mb-1.5 flex items-center justify-center">
+            {quiz.stage === 'symbol' ? (
+              <span className="px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 text-[10px] font-black">
+                STEP 1：記号をおぼえよう（{Math.min(3, targetMastery.symbolCorrect)}/3 で番号解放！）
+              </span>
+            ) : targetMastery.numberCorrect >= 3 ? (
+              <span className="px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-200 text-[10px] font-black">
+                👑 完全マスター済（ふくしゅう問題）
+              </span>
+            ) : (
+              <span className="px-2 py-0.5 rounded-full bg-fuchsia-500/25 text-fuchsia-200 text-[10px] font-black">
+                STEP 2：原子番号チャレンジ！（{Math.min(3, targetMastery.numberCorrect)}/3 で完全マスター！）
+              </span>
+            )}
+          </div>
+
+          {quiz.qType === 'symbolToName' && (
+            <>
+              <div className="text-[11px] font-mono text-slate-400">
+                カテゴリ：{quiz.target.categoryLabel}
+              </div>
+              <div className="text-5xl font-black text-cyan-300 my-1.5 tracking-wide">
+                {quiz.target.symbol}
+              </div>
+              <p className="text-xs font-bold text-slate-200">この元素記号の名前はどれかな？</p>
+            </>
+          )}
+
+          {quiz.qType === 'nameToSymbol' && (
+            <>
+              <div className="text-2xl font-black text-amber-300 my-1.5">
+                {quiz.target.icon} {quiz.target.name}
+              </div>
+              <div className="text-[11px] text-slate-400 mb-1">（{quiz.target.reading}）</div>
+              <p className="text-xs font-bold text-slate-200">この元素の記号はどれかな？</p>
+            </>
+          )}
+
+          {quiz.qType === 'elementToNumber' && (
+            <>
+              <div className="text-3xl font-black text-fuchsia-300 my-1.5">
+                {quiz.target.icon} {quiz.target.symbol}（{quiz.target.name}）
+              </div>
+              <p className="text-xs font-bold text-slate-200">
+                この元素の「原子番号」はいくつかな？
+              </p>
+            </>
+          )}
+
+          {quiz.qType === 'numberToElement' && (
+            <>
+              <div className="text-[11px] text-slate-400">原子番号</div>
+              <div className="text-5xl font-black font-mono text-fuchsia-300 my-1">
+                No.{quiz.target.atomicNumber}
+              </div>
+              <p className="text-xs font-bold text-slate-200">この原子番号の元素はどれかな？</p>
+            </>
+          )}
+        </div>
+
         {/* 4択ボタン */}
-        <div className="mt-3.5 grid grid-cols-2 gap-2">
+        <div className="mt-3 grid grid-cols-2 gap-2">
           {quiz.choices.map((choice) => {
             const picked = selectedId === choice.id;
             const isAnswer = choice.id === quiz.target.id;
 
-            let btnStyle =
-              'bg-slate-800/90 hover:bg-slate-700 border-slate-600 text-white';
+            let btnStyle = 'bg-slate-800/90 hover:bg-slate-700 border-slate-600 text-white';
             if (isAnswered) {
               if (isAnswer) {
                 btnStyle = 'bg-emerald-500/30 border-emerald-400 text-emerald-100';
@@ -161,22 +290,45 @@ export const ElementQuizModal: React.FC<ElementQuizModalProps> = ({
                 disabled={isAnswered}
                 className={`py-3 px-2 rounded-2xl border-2 font-black transition active:scale-95 ${btnStyle}`}
               >
-                {quiz.mode === 'symbolToName' ? (
+                {quiz.qType === 'symbolToName' && (
                   <div>
                     <div className="text-sm leading-tight">{choice.name}</div>
                     <div className="text-[10px] font-normal opacity-75">{choice.reading}</div>
                   </div>
-                ) : (
+                )}
+                {quiz.qType === 'nameToSymbol' && (
                   <div className="text-xl font-mono">{choice.symbol}</div>
+                )}
+                {quiz.qType === 'elementToNumber' && (
+                  <div className="text-xl font-mono">No.{choice.atomicNumber}</div>
+                )}
+                {quiz.qType === 'numberToElement' && (
+                  <div>
+                    <div className="text-base font-mono leading-tight">{choice.symbol}</div>
+                    <div className="text-[11px] font-bold opacity-90">{choice.name}</div>
+                  </div>
                 )}
               </button>
             );
           })}
         </div>
 
-        {/* 回答結果＆豆知識 */}
-        {isAnswered && (
-          <div className="mt-3.5 space-y-2.5">
+        {/* 回答結果＆昇格お祝い＆豆知識 */}
+        {isAnswered && outcome && (
+          <div className="mt-3 space-y-2.5">
+            {outcome.unlockedNumber && (
+              <div className="p-2.5 rounded-2xl bg-fuchsia-500/25 border border-fuchsia-300 text-center text-xs font-black text-fuchsia-100 flex items-center justify-center gap-1.5">
+                <Award className="w-4 h-4 text-amber-300" />
+                🌟 「{quiz.target.name}」の記号マスター！次は原子番号が出るぞ！
+              </div>
+            )}
+            {outcome.completedMastery && (
+              <div className="p-2.5 rounded-2xl bg-amber-400/25 border border-yellow-300 text-center text-xs font-black text-amber-100 flex items-center justify-center gap-1.5">
+                <Award className="w-4 h-4 text-yellow-300" />
+                👑 「{quiz.target.name}」記号＆番号 完全マスター！（+200Gボーナス！）
+              </div>
+            )}
+
             <div
               className={`p-3 rounded-2xl border text-xs ${
                 isCorrect
@@ -187,14 +339,19 @@ export const ElementQuizModal: React.FC<ElementQuizModalProps> = ({
               <div className="font-black text-sm flex items-center gap-1.5 mb-1">
                 {isCorrect ? (
                   <>
-                    <CheckCircle2 className="w-4 h-4 text-emerald-300" />
-                    <span>大正解！！ +{rewardGold} G ＆ +{rewardXp} XP！</span>
+                    <CheckCircle2 className="w-4 h-4 text-emerald-300 shrink-0" />
+                    <span>
+                      大正解！
+                      {outcome.goldGained > 0
+                        ? ` +${outcome.goldGained}G ＆ +${outcome.xpGained}XP`
+                        : '（本日のG上限達成・練習バッチリ！）'}
+                    </span>
                   </>
                 ) : (
                   <>
-                    <XCircle className="w-4 h-4 text-rose-300" />
+                    <XCircle className="w-4 h-4 text-rose-300 shrink-0" />
                     <span>
-                      おしい！正解は {quiz.target.symbol}（{quiz.target.name}）
+                      おしい！正解は No.{quiz.target.atomicNumber} {quiz.target.symbol}（{quiz.target.name}）
                     </span>
                   </>
                 )}
@@ -205,13 +362,34 @@ export const ElementQuizModal: React.FC<ElementQuizModalProps> = ({
               </p>
             </div>
 
-            <button
-              onClick={handleClose}
-              className="w-full py-2.5 rounded-2xl bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 font-black text-xs active:scale-95 transition"
-            >
-              実験にもどる！
-            </button>
+            <div className="flex gap-2">
+              {mode === 'dojo' && (
+                <button
+                  onClick={handleNext}
+                  className="flex-1 py-2.5 rounded-2xl bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 font-black text-xs flex items-center justify-center gap-1 active:scale-95 transition"
+                >
+                  つぎの問題へ
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              )}
+              <button
+                onClick={handleClose}
+                className={`${
+                  mode === 'dojo'
+                    ? 'px-4 bg-slate-800 text-slate-200 border border-slate-700'
+                    : 'w-full bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950'
+                } py-2.5 rounded-2xl font-black text-xs active:scale-95 transition`}
+              >
+                {mode === 'dojo' ? 'おわる' : '実験にもどる！'}
+              </button>
+            </div>
           </div>
+        )}
+
+        {mode === 'dojo' && (
+          <p className="mt-2.5 text-center text-[10px] text-slate-400">
+            きょうのごほうびG対象：あと {remainRewardToday} 問（それ以降も何度でも練習OK！）
+          </p>
         )}
       </div>
     </div>

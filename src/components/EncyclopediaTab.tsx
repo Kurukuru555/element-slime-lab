@@ -7,9 +7,10 @@ import { sound } from '../utils/sound';
 
 interface EncyclopediaTabProps {
   state: GameState;
+  onOpenQuizDojo: () => void;
 }
 
-export const EncyclopediaTab: React.FC<EncyclopediaTabProps> = ({ state }) => {
+export const EncyclopediaTab: React.FC<EncyclopediaTabProps> = ({ state, onOpenQuizDojo }) => {
   const [selectedElement, setSelectedElement] = useState<ElementId | null>(null);
   const [selectedRecipe, setSelectedRecipe] = useState<RecipeItem | null>(null);
   const [filter, setFilter] = useState<'all' | 'discovered' | 'isotope'>('all');
@@ -50,9 +51,40 @@ export const EncyclopediaTab: React.FC<EncyclopediaTabProps> = ({ state }) => {
 
   const activeEl = selectedElement ? ELEMENTS[selectedElement] : null;
   const elementCompPct = Math.round((state.discoveredElements.length / ELEMENT_LIST.length) * 100);
+  const symbolMasterCount = Object.values(state.elementMastery ?? {}).filter(
+    (m) => m.symbolCorrect >= 3
+  ).length;
+  const fullMasterCount = Object.values(state.elementMastery ?? {}).filter(
+    (m) => m.symbolCorrect >= 3 && m.numberCorrect >= 3
+  ).length;
 
   return (
     <div className="px-3 pt-3 space-y-4">
+      {/* 元素問題モード（道場）起動カード */}
+      <section className="rounded-3xl p-4 bg-gradient-to-r from-cyan-950/80 via-indigo-950/80 to-fuchsia-950/70 border border-cyan-400/50 shadow-xl flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-sm font-black text-white flex items-center gap-1.5">
+            ⚡ 元素問題モード（クイズ道場）
+          </div>
+          <p className="text-[11px] text-cyan-200/90 mt-0.5 leading-snug">
+            まずは記号を3回クリア → 覚えた元素は<strong>原子番号</strong>にも挑戦！
+          </p>
+          <div className="mt-1.5 flex items-center gap-2 text-[10px] font-bold">
+            <span className="text-cyan-300">🌟 記号済 {symbolMasterCount}/118</span>
+            <span className="text-amber-300">👑 番号まで {fullMasterCount}/118</span>
+          </div>
+        </div>
+        <button
+          onClick={() => {
+            sound.playTap();
+            onOpenQuizDojo();
+          }}
+          className="shrink-0 px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 font-black text-xs shadow-lg active:scale-95 transition"
+        >
+          挑戦する！
+        </button>
+      </section>
+
       {/* 本格・全118元素周期表ビュー */}
       <section className="rounded-3xl p-3.5 bg-slate-900/95 border border-cyan-500/35 shadow-lg">
         <div className="flex items-center justify-between mb-1.5">

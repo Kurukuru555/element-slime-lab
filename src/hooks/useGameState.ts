@@ -46,6 +46,9 @@ export function createInitialState(): GameState {
     xp: 0,
     elements: createInitialElements(),
     discoveredElements: ['H', 'O', 'C'],
+    elementMastery: {},
+    quizRewardDate: getTodayKey(),
+    quizRewardCountToday: 0,
     inventory: [],
     discoveredRecipes: {},
     facilities: {
@@ -103,6 +106,7 @@ function loadState(): GameState {
       ...base,
       ...parsed,
       elements: { ...base.elements, ...(parsed.elements ?? {}) },
+      elementMastery: { ...(parsed.elementMastery ?? {}) },
       facilities: { ...base.facilities, ...(parsed.facilities ?? {}) },
       stats: { ...base.stats, ...(parsed.stats ?? {}) },
       studyTimer: { ...base.studyTimer, ...(parsed.studyTimer ?? {}) },
@@ -114,6 +118,10 @@ function loadState(): GameState {
     if (merged.missionLogDate !== today) {
       merged.missionLogDate = today;
       merged.completedMissionsToday = [];
+    }
+    if (merged.quizRewardDate !== today) {
+      merged.quizRewardDate = today;
+      merged.quizRewardCountToday = 0;
     }
 
     // Check 48h dust penalty
@@ -823,6 +831,61 @@ export function useGameState() {
     [state.gold, state.discoveredElements]
   );
 
+  const recordElementQuizResult = useCallback(
+    (elementId: ElementId, stage: 'symbol' | 'number', isCorrect: boolean) => {
+      if (!isCorrect) {
+        return {
+          goldGained: 0,
+          xpGained: 0,
+          unlockedNumber: false,
+          completedMastery: false,
+          dailyLimitReached: false,
+        };
+      }
+
+      const today = getTodayKey();
+      const currentCount = state.quizRewardDate === today ? state.quizRewardCountToday : 0;
+      const dailyLimitReached = currentCount >= 20;
+
+      const prevM = state.elementMastery[elementId] ?? { symbolCorrect: 0, numberCorrect: 0 };
+      const nextSymbol = prevM.symbolCorrect + (stage === 'symbol' ? 1 : 0);
+      const nextNumber = prevM.numberCorrect + (stage === 'number' ? 1 : 0);
+
+      const unlockedNumber = stage === 'symbol' && prevM.symbolCorrect < 3 && nextSymbol >= 3;
+      const completedMastery = stage === 'number' && prevM.numberCorrect < 3 && nextNumber >= 3;
+
+      let goldGained = dailyLimitReached ? 0 : stage === 'number' ? 80 : 50;
+      let xpGained = dailyLimitReached ? 0 : stage === 'number' ? 12 : 8;
+      if (completedMastery) {
+        goldGained += 200;
+        xpGained += 25;
+      }
+
+      setState((prev) => {
+        const prevTodayCount = prev.quizRewardDate === today ? prev.quizRewardCountToday : 0;
+        const m = prev.elementMastery[elementId] ?? { symbolCorrect: 0, numberCorrect: 0 };
+        return {
+          ...prev,
+          gold: prev.gold + goldGained,
+          totalGoldEarned: prev.totalGoldEarned + goldGained,
+          xp: prev.xp + xpGained,
+          quizRewardDate: today,
+          quizRewardCountToday: prevTodayCount + 1,
+          elementMastery: {
+            ...prev.elementMastery,
+            [elementId]: {
+              symbolCorrect: m.symbolCorrect + (stage === 'symbol' ? 1 : 0),
+              numberCorrect: m.numberCorrect + (stage === 'number' ? 1 : 0),
+            },
+          },
+        };
+      });
+
+      return { goldGained, xpGained, unlockedNumber, completedMastery, dailyLimitReached };
+    },
+    [state.elementMastery, state.quizRewardDate, state.quizRewardCountToday]
+  );
+
   const rewardQuizCorrect = useCallback((gold: number, xp: number) => {
     setState((prev) => ({
       ...prev,
@@ -930,6 +993,7 @@ export function useGameState() {
     upgradeFacility,
     buyElement,
     rollElementGacha,
+    recordElementQuizResult,
     rewardQuizCorrect,
     claimAchievement,
     debugRefillAllElements,
