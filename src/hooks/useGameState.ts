@@ -812,9 +812,23 @@ export function useGameState() {
   }, []);
 
   const resetGame = useCallback(() => {
-    const fresh = createInitialState();
-    localStorage.removeItem(STORAGE_KEY);
-    setState(fresh);
+    setState((prev) => {
+      const fresh = createInitialState();
+      return {
+        ...fresh,
+        // Keep family pairing, parent PIN, custom missions, and screen time limit!
+        familyId: prev.familyId,
+        parentPin: prev.parentPin,
+        parentPinChanged: prev.parentPinChanged,
+        customMissions: prev.customMissions,
+        screenTimer: {
+          isRunning: false,
+          limitMinutes: prev.screenTimer.limitMinutes,
+          remainingSec: prev.screenTimer.limitMinutes * 60,
+          startedAt: null,
+        },
+      };
+    });
     sound.playTap();
   }, []);
 
