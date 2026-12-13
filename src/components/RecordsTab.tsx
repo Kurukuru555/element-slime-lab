@@ -1,21 +1,50 @@
-import React from 'react';
-import { Trophy, Award, BarChart3, GraduationCap, Gift } from 'lucide-react';
+import React, { useState } from 'react';
+import { Trophy, Award, BarChart3, GraduationCap, Gift, MessageCircle, Send, RefreshCw } from 'lucide-react';
 import { GameState } from '../types/game';
 import { ACHIEVEMENTS } from '../data/labData';
 import { getLabRank } from '../utils/gameLogic';
+import { RemoteApprovalRequest, RemoteChatMessage } from '../utils/remoteApproval';
+import { sound } from '../utils/sound';
 import confetti from 'canvas-confetti';
+
+const CHILD_CHAT_PRESETS = ['🙌 終わったよ！', '🙏 みてね！', 'ありがとう！', 'がんばったよ！'];
 
 interface RecordsTabProps {
   state: GameState;
+  remoteRequests: RemoteApprovalRequest[];
+  remoteMessages: RemoteChatMessage[];
+  onSendChatMessage: (text: string) => Promise<boolean>;
+  onRefreshRemote: () => void;
   onClaimAchievement: (id: string) => number;
   onNotify: (msg: string) => void;
 }
 
 export const RecordsTab: React.FC<RecordsTabProps> = ({
   state,
+  remoteRequests,
+  remoteMessages,
+  onSendChatMessage,
+  onRefreshRemote,
   onClaimAchievement,
   onNotify,
 }) => {
+  const [chatInput, setChatInput] = useState('');
+  const [sendingChat, setSendingChat] = useState(false);
+
+  const handleSendChat = async (textOverride?: string) => {
+    if (sendingChat) return;
+    const text = (textOverride ?? chatInput).trim();
+    if (!text) return;
+    setSendingChat(true);
+    const ok = await onSendChatMessage(text);
+    setSendingChat(false);
+    if (ok) {
+      sound.playTap();
+      if (!textOverride) setChatInput('');
+    }
+  };
+
+  const pastApprovals = remoteRequests.filter((r) => r.status !== 'pending').slice(0, 10);
   const rank = getLabRank(state.xp);
   const claimableCount = ACHIEVEMENTS.filter(
     (a) => a.check(state) && !state.claimedAchievements.includes(a.id)
@@ -58,6 +87,143 @@ export const RecordsTab: React.FC<RecordsTabProps> = ({
             />
           </div>
         </div>
+      </section>
+
+      {/* おうちの人とミニチャット ＆ 承認履歴 */}
+      <section className="rounded-3xl p-3.5 bg-slate-900/90 border border-cyan-500/35 space-y-2.5">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-black text-cyan-200 flex items-center gap-1.5">
+            <MessageCircle className="w-4 h-4 text-cyan-300" />
+            おうちの人とミニチャット＆きろく
+          </h3>
+          <button
+            type="button"
+            onClick={() => {
+              sound.playTap();
+              onRefreshRemote();
+            }}
+            className="px-2 py-0.5 rounded-lg bg-slate-800 border border-slate-700 text-[10px] font-bold text-slate-300 flex items-center gap-1 active:scale-95"
+          >
+            <RefreshCw className="w-3 h-3" />
+            更新
+          </button>
+        </div>
+
+        {/* チャット欄 */}
+        <div className="rounded-2xl bg-slate-950/85 border border-slate-800 p-2.5 space-y-2">
+          <div className="max-h-48 overflow-y-auto space-y-1.5 pr-1">
+            {remoteMessages.length === 0 ? (
+              <p className="text-[11px] text-slate-500 text-center py-3">
+                おうちの人へひとことメッセージを送れるよ💬
+              </p>
+            ) : (
+              remoteMessages.slice(-20).map((m) => {
+                const isChildMsg = m.senderRole === 'child';
+                return (
+                  <div
+                    key={m.id}
+                    className={`flex flex-col ${isChildMsg ? 'items-end' : 'items-start'}`}
+                  >
+                    <div className="text-[9px] text-slate-500 px-1 mb-0.5">
+                      {m.senderName} ・{' '}
+                      {new Date(m.createdAt).toLocaleTimeString('ja-JP', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </div>
+                    <div
+                      className={`max-w-[85%] px-3 py-1.5 rounded-2xl text-xs font-bold leading-snug break-words ${
+                        isChildMsg
+                          ? 'bg-cyan-500/20 border border-cyan-400/50 text-cyan-100 rounded-tr-sm'
+                          : 'bg-amber-400/20 border border-amber-400/45 text-amber-100 rounded-tl-sm'
+                      }`}
+                    >
+                      {m.text}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          <div className="flex flex-wrap gap-1 pt-1 border-t border-slate-800/80">
+            {CHILD_CHAT_PRESETS.map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                disabled={sendingChat}
+                onClick={() => handleSendChat(preset)}
+                className="px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-bold text-cyan-200 active:scale-95 transition"
+              >
+                {preset}
+              </button>
+            ))}
+          </div>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleSendChat();
+            }}
+            className="flex gap-1.5"
+          >
+            <input
+              type="text"
+              value={chatInput}
+              onChange={(e) => setChatInput(e.target.value)}
+              maxLength={140}
+              placeholder="おうちの人へメッセージ…"
+              className="flex-1 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder:text-slate-500 outline-none focus:border-cyan-400"
+            />
+            <button
+              type="submit"
+              disabled={sendingChat || !chatInput.trim()}
+              className="px-3 py-2 rounded-xl bg-gradient-to-r from-cyan-400 to-emerald-400 disabled:opacity-40 text-slate-950 font-black text-xs flex items-center gap-1 shrink-0 active:scale-95 transition"
+            >
+              <Send className="w-3.5 h-3.5" />
+              送信
+            </button>
+          </form>
+        </div>
+
+        {/* さいきんの承認・却下きろく */}
+        {pastApprovals.length > 0 && (
+          <div className="space-y-1.5 pt-1">
+            <div className="text-[11px] font-bold text-slate-400">さいきんの承認きろく</div>
+            {pastApprovals.map((r) => {
+              const isRejected = r.decision === 'rejected' || r.status === 'rejected';
+              return (
+                <div
+                  key={r.id}
+                  className={`px-3 py-2 rounded-xl border space-y-1 text-xs ${
+                    isRejected
+                      ? 'bg-rose-950/25 border-rose-500/35'
+                      : 'bg-slate-950/75 border-slate-800'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-200 truncate">{r.title}</span>
+                    <span
+                      className={`text-[10px] font-black px-2 py-0.5 rounded-full shrink-0 ${
+                        isRejected
+                          ? 'bg-rose-500/20 text-rose-300 border border-rose-400/40'
+                          : 'bg-emerald-500/15 text-emerald-300 border border-emerald-400/35'
+                      }`}
+                    >
+                      {isRejected ? '却下' : '承認済'}
+                      {r.decidedBy ? `（${r.decidedBy}）` : ''}
+                    </span>
+                  </div>
+                  {r.parentComment && (
+                    <div className="text-[11px] text-amber-200/90">
+                      💬「{r.parentComment}」
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       {/* 研究記録サマリー */}

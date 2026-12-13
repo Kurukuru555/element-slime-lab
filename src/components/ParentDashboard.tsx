@@ -15,6 +15,7 @@ import {
   Plus,
   Trash2,
   UserCheck,
+  MessageCircle,
 } from 'lucide-react';
 import { MissionMaster } from '../types/game';
 import { DAILY_MISSIONS } from '../data/labData';
@@ -23,6 +24,7 @@ import {
   decideRemoteApproval,
   fetchFamilyState,
   RemoteFamilyState,
+  sendRemoteChatMessage,
   sendTestNotification,
   subscribeNativePush,
   updateRemoteFamilySettings,
@@ -44,6 +46,7 @@ const SAVED_FAMILY_KEY = 'slime_lab_parent_saved_family';
 const SAVED_PARENT_NAME_KEY = 'slime_lab_parent_name';
 const EMOJI_CHOICES = ['⭐', '📖', '🧹', '🎒', '🎹', '🦷', '👟', '🏃', '✏️', '🥗', '🛁', '🐶'];
 const QUICK_COMMENTS = ['すごいね！', 'よくがんばった！', 'ありがとう！', 'さすが博士！'];
+const PARENT_CHAT_PRESETS = ['👍 了解！', '🌟 すごいね！', '💪 あと少し！', '⏰ そろそろ終わろうね'];
 
 export const ParentDashboard: React.FC<ParentDashboardProps> = ({
   initialFamilyId,
@@ -85,6 +88,31 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
   const [screenMin, setScreenMin] = useState('30');
   const [newPin, setNewPin] = useState('');
   const [subscribingPush, setSubscribingPush] = useState(false);
+  const [chatInput, setChatInput] = useState('');
+  const [sendingChat, setSendingChat] = useState(false);
+
+  const handleSendChat = async (textOverride?: string) => {
+    if (!verifiedPin || sendingChat) return;
+    const text = (textOverride ?? chatInput).trim();
+    if (!text) return;
+    setSendingChat(true);
+    const res = await sendRemoteChatMessage({
+      familyId,
+      senderRole: 'parent',
+      senderName: parentName.trim() || 'おうちの人',
+      text,
+      pin: verifiedPin,
+    });
+    setSendingChat(false);
+    if (res.ok && res.family) {
+      sound.playTap();
+      setFamilyData(res.family);
+      if (!textOverride) setChatInput('');
+    } else {
+      sound.playError();
+      setStatusMsg(res.error || 'メッセージ送信に失敗しました');
+    }
+  };
 
   const handleEnableParentPush = async () => {
     if (!verifiedPin) return;
@@ -888,37 +916,139 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
               </button>
             </section>
 
-            {/* 最近の承認履歴 */}
-            {pastRequests.length > 0 && (
-              <section className="rounded-3xl p-4 bg-slate-900/95 border border-slate-800 space-y-2">
-                <h3 className="text-xs font-black text-slate-300">さいきんの承認履歴</h3>
-                <div className="space-y-1.5">
-                  {pastRequests.map((r) => (
-                    <div
-                      key={r.id}
-                      className="px-3 py-2 rounded-xl bg-slate-950/75 border border-slate-800 space-y-1 text-xs"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-slate-200 truncate">{r.title}</span>
-                        <span
-                          className={`text-[10px] font-black shrink-0 ${
-                            r.status === 'rejected' ? 'text-rose-400' : 'text-emerald-300'
-                          }`}
+            {/* 最近の承認履歴 ＆ 家族ミニチャット */}
+            <section className="rounded-3xl p-4 bg-slate-900/95 border border-slate-800 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-black text-slate-200 flex items-center gap-1.5">
+                  <MessageCircle className="w-4 h-4 text-cyan-300" />
+                  さいきんの承認履歴 ＆ ミニチャット
+                </h3>
+                <button
+                  type="button"
+                  onClick={loadData}
+                  className="px-2 py-0.5 rounded-lg bg-slate-800 border border-slate-700 text-[10px] font-bold text-slate-300 flex items-center gap-1 active:scale-95"
+                >
+                  <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} />
+                  更新
+                </button>
+              </div>
+
+              {/* 簡易チャット */}
+              <div className="rounded-2xl bg-slate-950/85 border border-slate-800 p-2.5 space-y-2">
+                <div className="max-h-52 overflow-y-auto space-y-1.5 pr-1">
+                  {(familyData?.messages ?? []).length === 0 ? (
+                    <p className="text-[11px] text-slate-500 text-center py-3">
+                      まだメッセージはありません。子どもとひとこと会話できるよ💬
+                    </p>
+                  ) : (
+                    (familyData?.messages ?? []).slice(-20).map((m) => {
+                      const isParentMsg = m.senderRole === 'parent';
+                      return (
+                        <div
+                          key={m.id}
+                          className={`flex flex-col ${isParentMsg ? 'items-end' : 'items-start'}`}
                         >
-                          {r.status === 'rejected' ? 'やりなおし' : '承認済'}
-                          {r.decidedBy ? `（${r.decidedBy}）` : ''}
-                        </span>
-                      </div>
-                      {r.parentComment && (
-                        <div className="text-[11px] text-amber-200/90">
-                          💬「{r.parentComment}」
+                          <div className="text-[9px] text-slate-500 px-1 mb-0.5">
+                            {m.senderName} ・{' '}
+                            {new Date(m.createdAt).toLocaleTimeString('ja-JP', {
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}
+                          </div>
+                          <div
+                            className={`max-w-[85%] px-3 py-1.5 rounded-2xl text-xs font-bold leading-snug break-words ${
+                              isParentMsg
+                                ? 'bg-amber-400/20 border border-amber-400/50 text-amber-100 rounded-tr-sm'
+                                : 'bg-cyan-500/20 border border-cyan-400/45 text-cyan-100 rounded-tl-sm'
+                            }`}
+                          >
+                            {m.text}
+                          </div>
                         </div>
-                      )}
-                    </div>
+                      );
+                    })
+                  )}
+                </div>
+
+                <div className="flex flex-wrap gap-1 pt-1 border-t border-slate-800/80">
+                  {PARENT_CHAT_PRESETS.map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      disabled={sendingChat}
+                      onClick={() => handleSendChat(preset)}
+                      className="px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-bold text-amber-200 active:scale-95 transition"
+                    >
+                      {preset}
+                    </button>
                   ))}
                 </div>
-              </section>
-            )}
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    handleSendChat();
+                  }}
+                  className="flex gap-1.5"
+                >
+                  <input
+                    type="text"
+                    value={chatInput}
+                    onChange={(e) => setChatInput(e.target.value)}
+                    maxLength={140}
+                    placeholder="子どもへメッセージを送る…"
+                    className="flex-1 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder:text-slate-500 outline-none focus:border-amber-400"
+                  />
+                  <button
+                    type="submit"
+                    disabled={sendingChat || !chatInput.trim()}
+                    className="px-3 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-orange-400 disabled:opacity-40 text-slate-950 font-black text-xs flex items-center gap-1 shrink-0 active:scale-95 transition"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    送信
+                  </button>
+                </form>
+              </div>
+
+              {/* 承認履歴一覧 */}
+              {pastRequests.length > 0 && (
+                <div className="space-y-1.5 pt-1">
+                  <div className="text-[11px] font-bold text-slate-400">承認・却下のきろく</div>
+                  {pastRequests.map((r) => {
+                    const isRejected = r.decision === 'rejected' || r.status === 'rejected';
+                    return (
+                      <div
+                        key={r.id}
+                        className={`px-3 py-2 rounded-xl border space-y-1 text-xs ${
+                          isRejected
+                            ? 'bg-rose-950/25 border-rose-500/35'
+                            : 'bg-slate-950/75 border-slate-800'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-slate-200 truncate">{r.title}</span>
+                          <span
+                            className={`text-[10px] font-black px-2 py-0.5 rounded-full shrink-0 ${
+                              isRejected
+                                ? 'bg-rose-500/20 text-rose-300 border border-rose-400/40'
+                                : 'bg-emerald-500/15 text-emerald-300 border border-emerald-400/35'
+                            }`}
+                          >
+                            {isRejected ? '却下' : '承認済'}
+                            {r.decidedBy ? `（${r.decidedBy}）` : ''}
+                          </span>
+                        </div>
+                        {r.parentComment && (
+                          <div className="text-[11px] text-amber-200/90">
+                            💬「{r.parentComment}」
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
           </>
         )}
       </div>

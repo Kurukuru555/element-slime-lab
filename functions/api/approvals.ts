@@ -32,11 +32,20 @@ interface ApprovalRequest {
   title: string;
   detail: string;
   status: RequestStatus;
+  decision?: 'approved' | 'rejected';
   createdAt: number;
   decidedAt?: number;
   decidedBy?: string;
   parentComment?: string;
   payload: Record<string, unknown>;
+}
+
+interface FamilyChatMessage {
+  id: string;
+  senderRole: 'parent' | 'child';
+  senderName: string;
+  text: string;
+  createdAt: number;
 }
 
 interface FamilyData {
@@ -49,6 +58,7 @@ interface FamilyData {
   childPushSubs: StoredPushSubscription[];
   customMissions?: CustomMissionItem[];
   requests: ApprovalRequest[];
+  messages?: FamilyChatMessage[];
   updatedAt: number;
 }
 
@@ -112,6 +122,7 @@ function defaultFamilyData(familyId: string): FamilyData {
     parentPushSubs: [],
     childPushSubs: [],
     requests: [],
+    messages: [],
     updatedAt: Date.now(),
   };
 }
@@ -127,6 +138,7 @@ function toPublicFamilyResponse(data: FamilyData, vapidPublicKey: string) {
     customMissions: data.customMissions ?? null,
     vapidPublicKey,
     requests: data.requests,
+    messages: data.messages ?? [],
     updatedAt: data.updatedAt,
   };
 }
@@ -294,6 +306,7 @@ export async function onRequest(context: {
     }
 
     target.status = decision;
+    target.decision = decision;
     target.decidedAt = Date.now();
     target.decidedBy = decidedBy;
     if (parentComment) {
@@ -334,6 +347,7 @@ export async function onRequest(context: {
     let changed = false;
     data.requests.forEach((r) => {
       if (ids.includes(r.id) && (r.status === 'approved' || r.status === 'rejected')) {
+        r.decision = r.decision ?? (r.status === 'rejected' ? 'rejected' : 'approved');
         r.status = 'claimed';
         changed = true;
       }
@@ -451,6 +465,64 @@ export async function onRequest(context: {
     );
 
     return Response.json({ ok: pushRes.sentCount > 0, sentPush: pushRes.sentCount });
+  }
+
+  // 9. Family mini chat message (parent <-> child)
+  if (action === 'sendMessage') {
+    const senderRole = body.senderRole === 'parent' ? 'parent' : 'child';
+    if (senderRole === 'parent') {
+      const pin = String(body.pin ?? '');
+      if (existing && pin !== data.parentPin) {
+        return Response.json({ error: '暗証番号がちがいます' }, { status: 401 });
+      }
+    }
+
+    const text = String(body.text ?? '').trim().slice(0, 140);
+    if (!text) {
+      return Response.json({ error: 'メッセージを入力してください' }, { status: 400 });
+    }
+    const defaultName = senderRole === 'parent' ? 'おうちの人' : 'こども';
+    const senderName = String(body.senderName ?? defaultName).trim().slice(0, 20) || defaultName;
+
+    const newMsg: FamilyChatMessage = {
+      id: `msg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      senderRole,
+      senderName,
+      text,
+      createdAt: Date.now(),
+    };
+
+    const prevMessages = Array.isArray(data.messages) ? data.messages : [];
+    data.messages = [...prevMessages, newMsg].slice(-50);
+    data.updatedAt = Date.now();
+
+    const targetSubs = senderRole === 'parent' ? data.childPushSubs : data.parentPushSubs;
+    const targetUrl =
+      senderRole === 'parent'
+        ? `${siteOrigin}/`
+        : `${siteOrigin}/?parent=1&family=${encodeURIComponent(familyId)}`;
+    const pushRes = await sendPushList(
+      targetSubs,
+      {
+        title: `💬 ${senderName}からメッセージ！`,
+        body: text,
+        url: targetUrl,
+      },
+      vapid
+    );
+    if (senderRole === 'parent') {
+      data.childPushSubs = pushRes.validSubs;
+    } else {
+      data.parentPushSubs = pushRes.validSubs;
+    }
+
+    await kv.put(key, JSON.stringify(data));
+    return Response.json({
+      ok: true,
+      message: newMsg,
+      notified: pushRes.sentCount > 0,
+      family: toPublicFamilyResponse(data, vapid.publicKey),
+    });
   }
 
   return Response.json({ error: 'Unknown action' }, { status: 400 });

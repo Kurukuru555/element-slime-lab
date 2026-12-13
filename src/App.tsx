@@ -23,6 +23,8 @@ import {
   fetchFamilyState,
   notifyParentEvent,
   RemoteApprovalRequest,
+  RemoteChatMessage,
+  sendRemoteChatMessage,
   subscribeNativePush,
   updateRemoteFamilySettings,
 } from './utils/remoteApproval';
@@ -95,8 +97,10 @@ export default function App() {
     comment: string;
   } | null>(null);
 
-  // Remote approval state
+  // Remote approval & family chat state
   const [pendingRemoteList, setPendingRemoteList] = useState<RemoteApprovalRequest[]>([]);
+  const [remoteRequests, setRemoteRequests] = useState<RemoteApprovalRequest[]>([]);
+  const [remoteMessages, setRemoteMessages] = useState<RemoteChatMessage[]>([]);
   const [sendingRemote, setSendingRemote] = useState(false);
   const [childPushEnabled, setChildPushEnabled] = useState(
     () => typeof Notification !== 'undefined' && Notification.permission === 'granted'
@@ -167,6 +171,8 @@ export default function App() {
 
     const pending = data.requests.filter((r) => r.status === 'pending');
     setPendingRemoteList(pending);
+    setRemoteRequests(data.requests);
+    setRemoteMessages(data.messages ?? []);
 
     const readyToProcess = data.requests.filter(
       (r) =>
@@ -572,6 +578,25 @@ export default function App() {
           {activeTab === 'records' && (
             <RecordsTab
               state={state}
+              remoteRequests={remoteRequests}
+              remoteMessages={remoteMessages}
+              onSendChatMessage={async (text) => {
+                const res = await sendRemoteChatMessage({
+                  familyId: state.familyId,
+                  senderRole: 'child',
+                  senderName: 'こども',
+                  text,
+                });
+                if (res.ok && res.family) {
+                  setRemoteRequests(res.family.requests);
+                  setRemoteMessages(res.family.messages ?? []);
+                  showToast('💬 おうちの人にメッセージを送ったよ！');
+                  return true;
+                }
+                showToast(res.error || 'メッセージを送れなかったよ');
+                return false;
+              }}
+              onRefreshRemote={syncRemoteApprovals}
               onClaimAchievement={claimAchievement}
               onNotify={showToast}
             />

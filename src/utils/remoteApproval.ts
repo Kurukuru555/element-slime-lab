@@ -9,11 +9,20 @@ export interface RemoteApprovalRequest {
   title: string;
   detail: string;
   status: RemoteRequestStatus;
+  decision?: 'approved' | 'rejected';
   createdAt: number;
   decidedAt?: number;
   decidedBy?: string;
   parentComment?: string;
   payload: Record<string, unknown>;
+}
+
+export interface RemoteChatMessage {
+  id: string;
+  senderRole: 'parent' | 'child';
+  senderName: string;
+  text: string;
+  createdAt: number;
 }
 
 export interface RemoteFamilyState {
@@ -26,6 +35,7 @@ export interface RemoteFamilyState {
   customMissions?: MissionMaster[] | null;
   vapidPublicKey?: string;
   requests: RemoteApprovalRequest[];
+  messages?: RemoteChatMessage[];
   updatedAt: number;
 }
 
@@ -296,5 +306,32 @@ export async function sendTestNotification(
     return Boolean(data.ok);
   } catch {
     return false;
+  }
+}
+
+export async function sendRemoteChatMessage(params: {
+  familyId: string;
+  senderRole: 'parent' | 'child';
+  senderName: string;
+  text: string;
+  pin?: string;
+}): Promise<{ ok: boolean; error?: string; family?: RemoteFamilyState }> {
+  try {
+    const res = await fetch(API_PATH, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'sendMessage', ...params }),
+    });
+    const data = (await res.json()) as {
+      ok?: boolean;
+      error?: string;
+      family?: RemoteFamilyState;
+    };
+    if (!res.ok || !data.ok) {
+      return { ok: false, error: data.error || '送信に失敗しました' };
+    }
+    return { ok: true, family: data.family };
+  } catch {
+    return { ok: false, error: '通信に失敗しました' };
   }
 }
