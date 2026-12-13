@@ -69,6 +69,8 @@ export function createInitialState(): GameState {
     completedMissionsToday: [],
     testHistory: [],
     soundMuted: false,
+    parentPin: '1234',
+    parentPinChanged: false,
   };
 }
 
@@ -136,6 +138,15 @@ export function useGameState() {
       if (!nextMuted) sound.playTap();
       return { ...prev, soundMuted: nextMuted };
     });
+  }, []);
+
+  const updateParentPin = useCallback((newPin: string) => {
+    setState((prev) => ({
+      ...prev,
+      parentPin: newPin,
+      parentPinChanged: true,
+    }));
+    sound.playUpgrade();
   }, []);
 
   const completeMission = useCallback(
@@ -531,6 +542,7 @@ export function useGameState() {
   return {
     state,
     toggleMute,
+    updateParentPin,
     completeMission,
     submitTestScore,
     synthesize,

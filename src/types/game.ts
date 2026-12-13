@@ -152,4 +152,6 @@ export interface GameState {
   completedMissionsToday: string[];
   testHistory: TestRecord[];
   soundMuted: boolean;
+  parentPin: string;
+  parentPinChanged: boolean;
 }

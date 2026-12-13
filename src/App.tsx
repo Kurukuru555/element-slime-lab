@@ -10,6 +10,7 @@ import { EncyclopediaTab } from './components/EncyclopediaTab';
 import { RecordsTab } from './components/RecordsTab';
 import { SynthesisModal } from './components/SynthesisModal';
 import { DebugPanel } from './components/DebugPanel';
+import { ParentPinModal } from './components/ParentPinModal';
 import { sound } from './utils/sound';
 
 type TabId = 'lab' | 'shop' | 'dex' | 'records';
@@ -18,6 +19,7 @@ export default function App() {
   const {
     state,
     toggleMute,
+    updateParentPin,
     completeMission,
     submitTestScore,
     synthesize,
@@ -38,6 +40,50 @@ export default function App() {
   const [tick, setTick] = useState(0);
   const [synthesisOutcome, setSynthesisOutcome] = useState<SynthesisOutcome | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+
+  // Parent PIN lock state (3-minute optional session unlock)
+  const [parentUnlockedUntil, setParentUnlockedUntil] = useState<number>(0);
+  const [pinModalOpen, setPinModalOpen] = useState(false);
+  const [pinModalMode, setPinModalMode] = useState<'verify' | 'change'>('verify');
+  const [pendingAction, setPendingAction] = useState<{ label: string; fn: () => void } | null>(
+    null
+  );
+
+  const isParentUnlocked = Date.now() < parentUnlockedUntil;
+
+  // Auto-expire parent unlock timer
+  useEffect(() => {
+    if (parentUnlockedUntil <= Date.now()) return;
+    const remaining = parentUnlockedUntil - Date.now();
+    const id = window.setTimeout(() => {
+      setParentUnlockedUntil(0);
+    }, remaining + 50);
+    return () => window.clearTimeout(id);
+  }, [parentUnlockedUntil]);
+
+  const requireParentAuth = (label: string, action: () => void) => {
+    if (Date.now() < parentUnlockedUntil) {
+      action();
+      return;
+    }
+    sound.playTap();
+    setPendingAction({ label, fn: action });
+    setPinModalMode('verify');
+    setPinModalOpen(true);
+  };
+
+  const handleOpenPinSettings = () => {
+    sound.playTap();
+    setPendingAction(null);
+    setPinModalMode('change');
+    setPinModalOpen(true);
+  };
+
+  const handleLockParent = () => {
+    sound.playTap();
+    setParentUnlockedUntil(0);
+    showToast('🔒 おやロックをかけたよ！');
+  };
 
   // Refresh clock every 30s when using real time
   useEffect(() => {
@@ -89,7 +135,14 @@ export default function App() {
   return (
     <div className="min-h-screen cyber-grid-bg flex justify-center">
       <div className="w-full max-w-md min-h-screen flex flex-col relative shadow-2xl shadow-black/80 bg-[#070d1f]/60 border-x border-cyan-500/15">
-        <Header state={state} timeInfo={timeInfo} onToggleMute={toggleMute} />
+        <Header
+          state={state}
+          timeInfo={timeInfo}
+          isParentUnlocked={isParentUnlocked}
+          onLockParent={handleLockParent}
+          onOpenPinSettings={handleOpenPinSettings}
+          onToggleMute={toggleMute}
+        />
 
         {/* トースト通知 */}
         {toast && (
@@ -103,6 +156,8 @@ export default function App() {
             <LabTab
               state={state}
               timeInfo={timeInfo}
+              isParentUnlocked={isParentUnlocked}
+              onRequireParentAuth={requireParentAuth}
               onCompleteMission={completeMission}
               onSubmitTest={submitTestScore}
               onSynthesize={synthesize}
@@ -150,6 +205,8 @@ export default function App() {
               showToast(`ホコリ状態を ${!state.isDusty ? 'ON' : 'OFF'} に切り替えたよ`);
             }}
             isDusty={state.isDusty}
+            isParentUnlocked={isParentUnlocked}
+            onRequireParentAuth={requireParentAuth}
             onResetGame={() => {
               resetGame();
               setOverrideHour(null);
@@ -193,6 +250,33 @@ export default function App() {
         <SynthesisModal
           outcome={synthesisOutcome}
           onClose={() => setSynthesisOutcome(null)}
+        />
+
+        {/* おや暗証番号ロックモーダル */}
+        <ParentPinModal
+          open={pinModalOpen}
+          mode={pinModalMode}
+          actionLabel={pendingAction?.label}
+          correctPin={state.parentPin}
+          pinChanged={state.parentPinChanged}
+          onSuccessVerify={(keepUnlocked) => {
+            setPinModalOpen(false);
+            if (keepUnlocked) {
+              setParentUnlockedUntil(Date.now() + 3 * 60 * 1000);
+            }
+            const fn = pendingAction?.fn;
+            setPendingAction(null);
+            if (fn) fn();
+          }}
+          onChangePin={(newPin) => {
+            updateParentPin(newPin);
+            setPinModalOpen(false);
+            showToast('🔐 おや暗証番号を新しく保存したよ！');
+          }}
+          onClose={() => {
+            setPinModalOpen(false);
+            setPendingAction(null);
+          }}
         />
       </div>
     </div>

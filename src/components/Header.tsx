@@ -1,15 +1,25 @@
 import React from 'react';
-import { Volume2, VolumeX, Sparkles, Clock, AlertTriangle } from 'lucide-react';
+import { Volume2, VolumeX, Sparkles, Clock, AlertTriangle, Lock, Unlock } from 'lucide-react';
 import { TimeMultiplierInfo, getCurrentSeasonBonus, getLabRank } from '../utils/gameLogic';
 import { GameState } from '../types/game';
 
 interface HeaderProps {
   state: GameState;
   timeInfo: TimeMultiplierInfo;
+  isParentUnlocked: boolean;
+  onLockParent: () => void;
+  onOpenPinSettings: () => void;
   onToggleMute: () => void;
 }
 
-export const Header: React.FC<HeaderProps> = ({ state, timeInfo, onToggleMute }) => {
+export const Header: React.FC<HeaderProps> = ({
+  state,
+  timeInfo,
+  isParentUnlocked,
+  onLockParent,
+  onOpenPinSettings,
+  onToggleMute,
+}) => {
   const rank = getLabRank(state.xp);
   const season = getCurrentSeasonBonus();
   const multiplierPercent = Math.round((timeInfo.multiplier / 2) * 100);
@@ -42,6 +52,25 @@ export const Header: React.FC<HeaderProps> = ({ state, timeInfo, onToggleMute })
             </span>
             <span className="text-[10px] font-bold text-amber-200/80">G</span>
           </div>
+          <button
+            onClick={isParentUnlocked ? onLockParent : onOpenPinSettings}
+            aria-label={isParentUnlocked ? 'おやロックをかける' : 'おや暗証番号を変更'}
+            title={isParentUnlocked ? 'タップでおやロックをかける' : 'おや暗証番号の設定'}
+            className={`h-8 px-2 rounded-xl border flex items-center justify-center gap-1 text-[10px] font-black active:scale-95 transition ${
+              isParentUnlocked
+                ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200'
+                : 'bg-slate-800/80 border-slate-700 text-amber-300 hover:border-amber-400/50'
+            }`}
+          >
+            {isParentUnlocked ? (
+              <>
+                <Unlock className="w-3.5 h-3.5" />
+                <span>ロックする</span>
+              </>
+            ) : (
+              <Lock className="w-3.5 h-3.5" />
+            )}
+          </button>
           <button
             onClick={onToggleMute}
             aria-label={state.soundMuted ? '効果音をオンにする' : '効果音をミュートする'}

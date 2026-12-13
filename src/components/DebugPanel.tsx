@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Wrench, ChevronDown, ChevronUp, RotateCcw, PlusCircle, Sparkles, Clock } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Wrench, ChevronDown, ChevronUp, RotateCcw, PlusCircle, Sparkles, Clock, Lock } from 'lucide-react';
 
 interface DebugPanelProps {
   overrideHour: number | null;
@@ -8,6 +8,8 @@ interface DebugPanelProps {
   onAddGold: (amount: number) => void;
   onToggleDusty: () => void;
   isDusty: boolean;
+  isParentUnlocked: boolean;
+  onRequireParentAuth: (label: string, action: () => void) => void;
   onResetGame: () => void;
 }
 
@@ -18,9 +20,28 @@ export const DebugPanel: React.FC<DebugPanelProps> = ({
   onAddGold,
   onToggleDusty,
   isDusty,
+  isParentUnlocked,
+  onRequireParentAuth,
   onResetGame,
 }) => {
   const [open, setOpen] = useState(false);
+
+  // Auto-close debug panel when parent re-locks
+  useEffect(() => {
+    if (!isParentUnlocked && open) {
+      setOpen(false);
+    }
+  }, [isParentUnlocked, open]);
+
+  const handleToggle = () => {
+    if (open) {
+      setOpen(false);
+      return;
+    }
+    onRequireParentAuth('デバッグ・管理パネルを開く', () => {
+      setOpen(true);
+    });
+  };
 
   const sliderVal = overrideHour ?? 12;
   const hh = Math.floor(sliderVal);
@@ -29,12 +50,13 @@ export const DebugPanel: React.FC<DebugPanelProps> = ({
   return (
     <div className="mx-3 mb-24 mt-4 rounded-2xl border border-slate-700/80 bg-slate-900/80 overflow-hidden">
       <button
-        onClick={() => setOpen((o) => !o)}
+        onClick={handleToggle}
         className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-bold text-slate-400 hover:text-slate-200 transition"
       >
         <span className="flex items-center gap-1.5">
           <Wrench className="w-3.5 h-3.5 text-cyan-400" />
-          デバッグ・動作確認パネル
+          おや専用・デバッグパネル
+          {!isParentUnlocked && <Lock className="w-3 h-3 text-amber-400" />}
           {overrideHour !== null && (
             <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px]">
               時刻テスト中

@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import confetti from 'canvas-confetti';
-import { FlaskConical, Sparkles, GraduationCap, CheckCircle2, Moon, Zap, Search } from 'lucide-react';
+import { FlaskConical, Sparkles, GraduationCap, CheckCircle2, Moon, Zap, Search, Lock, Unlock } from 'lucide-react';
 import { ElementId, GameState, TestSubject } from '../types/game';
 import { ELEMENT_LIST, ELEMENTS } from '../data/elements';
 import { DAILY_MISSIONS, TEST_SUBJECTS } from '../data/labData';
@@ -11,6 +11,8 @@ import { sound } from '../utils/sound';
 interface LabTabProps {
   state: GameState;
   timeInfo: TimeMultiplierInfo;
+  isParentUnlocked: boolean;
+  onRequireParentAuth: (label: string, action: () => void) => void;
   onCompleteMission: (
     missionId: string,
     baseCount: number,
@@ -26,6 +28,8 @@ interface LabTabProps {
 export const LabTab: React.FC<LabTabProps> = ({
   state,
   timeInfo,
+  isParentUnlocked,
+  onRequireParentAuth,
   onCompleteMission,
   onSubmitTest,
   onSynthesize,
@@ -116,19 +120,21 @@ export const LabTab: React.FC<LabTabProps> = ({
     }, 850);
   };
 
-  const handleMissionClick = (missionId: string, baseCount: number, xpReward: number) => {
+  const handleMissionClick = (missionId: string, missionTitle: string, baseCount: number, xpReward: number) => {
     if (isSleep) {
       sound.playError();
       onNotify('21:00〜5:59はおやすみタイム！ミッションは朝6時から受付だよ');
       return;
     }
-    const res = onCompleteMission(missionId, baseCount, xpReward, timeInfo.multiplier);
-    const summary = (Object.entries(res.gained) as [ElementId, number][])
-      .map(([id, c]) => `${ELEMENTS[id].symbol}×${c}`)
-      .join(' ');
-    onNotify(
-      `${res.cleanedDust ? '🧹ホコリ掃除完了！ ' : ''}ミッション達成！ ${summary} (+${res.xpGained}XP)`
-    );
+    onRequireParentAuth(`ミッション「${missionTitle}」`, () => {
+      const res = onCompleteMission(missionId, baseCount, xpReward, timeInfo.multiplier);
+      const summary = (Object.entries(res.gained) as [ElementId, number][])
+        .map(([id, c]) => `${ELEMENTS[id].symbol}×${c}`)
+        .join(' ');
+      onNotify(
+        `${res.cleanedDust ? '🧹ホコリ掃除完了！ ' : ''}ミッション達成！ ${summary} (+${res.xpGained}XP)`
+      );
+    });
   };
 
   const handleTestSubmit = (e: React.FormEvent) => {
@@ -145,17 +151,19 @@ export const LabTab: React.FC<LabTabProps> = ({
       return;
     }
     const score = Math.round(parsed);
-    const result = onSubmitTest(subject, score, timeInfo.multiplier);
-    setTestFeedback(result);
+    onRequireParentAuth(`テスト「${subject} ${score}点」の登録`, () => {
+      const result = onSubmitTest(subject, score, timeInfo.multiplier);
+      setTestFeedback(result);
 
-    if (result.tier === 'perfect') {
-      confetti({
-        particleCount: 140,
-        spread: 110,
-        origin: { y: 0.6 },
-        colors: ['#facc15', '#f472b6', '#22d3ee', '#4ade80', '#ffffff'],
-      });
-    }
+      if (result.tier === 'perfect') {
+        confetti({
+          particleCount: 140,
+          spread: 110,
+          origin: { y: 0.6 },
+          colors: ['#facc15', '#f472b6', '#22d3ee', '#4ade80', '#ffffff'],
+        });
+      }
+    });
   };
 
   const elAObj = slotA ? ELEMENTS[slotA] : null;
@@ -431,15 +439,16 @@ export const LabTab: React.FC<LabTabProps> = ({
                   </div>
                 </div>
                 <button
-                  onClick={() => handleMissionClick(m.id, m.baseCount, m.xpReward)}
+                  onClick={() => handleMissionClick(m.id, m.title, m.baseCount, m.xpReward)}
                   disabled={isSleep}
-                  className={`shrink-0 px-3 py-2 rounded-xl text-xs font-black transition active:scale-95 ${
+                  className={`shrink-0 px-3 py-2 rounded-xl text-xs font-black flex items-center gap-1 transition active:scale-95 ${
                     isSleep
                       ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
                       : 'bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 shadow shadow-emerald-500/20'
                   }`}
                 >
-                  できた！
+                  {isParentUnlocked ? <Unlock className="w-3 h-3" /> : <Lock className="w-3 h-3" />}
+                  おや確認
                 </button>
               </div>
             );
@@ -498,13 +507,14 @@ export const LabTab: React.FC<LabTabProps> = ({
             <button
               type="submit"
               disabled={isSleep}
-              className={`px-4 py-3 rounded-xl text-xs font-black transition active:scale-95 shrink-0 ${
+              className={`px-4 py-3 rounded-xl text-xs font-black flex items-center gap-1 transition active:scale-95 shrink-0 ${
                 isSleep
                   ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
                   : 'bg-gradient-to-r from-amber-400 to-orange-400 text-slate-950 shadow-lg shadow-amber-500/25'
               }`}
             >
-              ごほうび受取
+              {isParentUnlocked ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+              おや確認で受取
             </button>
           </div>
         </form>
