@@ -14,6 +14,7 @@ import { SynthesisModal } from './components/SynthesisModal';
 import { DebugPanel } from './components/DebugPanel';
 import { ParentPinModal } from './components/ParentPinModal';
 import { ParentDashboard } from './components/ParentDashboard';
+import { HelpGuideModal } from './components/HelpGuideModal';
 import { RemoteAuthPayload } from './components/StudyTimerCard';
 import {
   claimRemoteApprovals,
@@ -81,6 +82,7 @@ export default function App() {
   const [overrideHour, setOverrideHour] = useState<number | null>(null);
   const [tick, setTick] = useState(0);
   const [synthesisOutcome, setSynthesisOutcome] = useState<SynthesisOutcome | null>(null);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [parentMessageCard, setParentMessageCard] = useState<{
     approved: boolean;
@@ -436,6 +438,10 @@ export default function App() {
           isParentUnlocked={isParentUnlocked}
           childPushEnabled={childPushEnabled}
           onEnableChildPush={handleEnableChildPush}
+          onOpenHelp={() => {
+            sound.playTap();
+            setHelpOpen(true);
+          }}
           onLockParent={handleLockParent}
           onOpenPinSettings={handleOpenPinSettings}
           onToggleMute={toggleMute}
@@ -586,6 +592,9 @@ export default function App() {
           outcome={synthesisOutcome}
           onClose={() => setSynthesisOutcome(null)}
         />
+
+        {/* 子ども用ワクワクあそびかたガイド */}
+        <HelpGuideModal open={helpOpen} onClose={() => setHelpOpen(false)} />
 
         {/* 親からのコメント付きお祝い／メッセージカード */}
         {parentMessageCard && (

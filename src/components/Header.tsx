@@ -1,5 +1,5 @@
 import React from 'react';
-import { Volume2, VolumeX, Sparkles, Clock, AlertTriangle, Lock, Unlock, Bell } from 'lucide-react';
+import { Volume2, VolumeX, Sparkles, Clock, AlertTriangle, Lock, Unlock, Bell, HelpCircle } from 'lucide-react';
 import { TimeMultiplierInfo, getCurrentSeasonBonus, getLabRank } from '../utils/gameLogic';
 import { GameState } from '../types/game';
 
@@ -9,6 +9,7 @@ interface HeaderProps {
   isParentUnlocked: boolean;
   childPushEnabled: boolean;
   onEnableChildPush: () => void;
+  onOpenHelp: () => void;
   onLockParent: () => void;
   onOpenPinSettings: () => void;
   onToggleMute: () => void;
@@ -20,6 +21,7 @@ export const Header: React.FC<HeaderProps> = ({
   isParentUnlocked,
   childPushEnabled,
   onEnableChildPush,
+  onOpenHelp,
   onLockParent,
   onOpenPinSettings,
   onToggleMute,
@@ -56,6 +58,14 @@ export const Header: React.FC<HeaderProps> = ({
             </span>
             <span className="text-[10px] font-bold text-amber-200/80">G</span>
           </div>
+          <button
+            onClick={onOpenHelp}
+            aria-label="あそびかたガイドをひらく"
+            title="博士のひみつガイド（あそびかた）"
+            className="w-8 h-8 rounded-xl bg-cyan-500/20 border border-cyan-400/60 flex items-center justify-center text-cyan-200 hover:brightness-110 active:scale-95 transition"
+          >
+            <HelpCircle className="w-4 h-4" />
+          </button>
           <button
             onClick={onEnableChildPush}
             aria-label="承認プッシュ通知をオンにする"
