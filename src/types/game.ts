@@ -37,6 +37,8 @@ export interface ElementMaster {
 
 export type CreationCategory = 'slime' | 'mecha' | 'crystal' | 'cosmic';
 
+export type BattleStatType = 'vitality' | 'power' | 'agility';
+
 export interface RecipeItem {
   id: string;
   name: string;
@@ -159,6 +161,9 @@ export interface GameState {
   elementMastery: Record<ElementId, ElementMastery>;
   quizRewardDate: string;
   quizRewardCountToday: number;
+  defeatedBosses: string[];
+  bossBattleDate: string;
+  bossBattlesToday: number;
   inventory: InventoryItem[];
   discoveredRecipes: Record<string, { normal: boolean; isotope: boolean }>;
   facilities: Record<FacilityId, number>;

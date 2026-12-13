@@ -11,6 +11,7 @@ import {
 } from '../types/game';
 import { ELEMENT_LIST, ELEMENTS, INTERMEDIATE_ELEMENTS, RARE_ELEMENTS } from '../data/elements';
 import { ACHIEVEMENTS, FACILITIES, getFacilityUpgradeCost } from '../data/labData';
+import { BOSSES, MAX_BOSS_BATTLES_PER_DAY } from '../data/bosses';
 import { resolveRecipe } from '../data/recipes';
 import {
   calculateSellPrice,
@@ -49,6 +50,9 @@ export function createInitialState(): GameState {
     elementMastery: {},
     quizRewardDate: getTodayKey(),
     quizRewardCountToday: 0,
+    defeatedBosses: [],
+    bossBattleDate: getTodayKey(),
+    bossBattlesToday: 0,
     inventory: [],
     discoveredRecipes: {},
     facilities: {
@@ -122,6 +126,10 @@ function loadState(): GameState {
     if (merged.quizRewardDate !== today) {
       merged.quizRewardDate = today;
       merged.quizRewardCountToday = 0;
+    }
+    if (merged.bossBattleDate !== today) {
+      merged.bossBattleDate = today;
+      merged.bossBattlesToday = 0;
     }
 
     // Check 48h dust penalty
@@ -929,6 +937,59 @@ export function useGameState() {
     }));
   }, []);
 
+  const recordBossBattleResult = useCallback(
+    (bossId: string, won: boolean) => {
+      const boss = BOSSES.find((b) => b.id === bossId);
+      const today = getTodayKey();
+      const usedToday = state.bossBattleDate === today ? state.bossBattlesToday : 0;
+      if (!boss || usedToday >= MAX_BOSS_BATTLES_PER_DAY) {
+        return {
+          allowed: false,
+          isFirstClear: false,
+          goldGained: 0,
+          xpGained: 0,
+          elementsGained: {} as Partial<Record<ElementId, number>>,
+        };
+      }
+
+      const isFirstClear = won && !state.defeatedBosses.includes(bossId);
+      const goldGained = won ? (isFirstClear ? boss.firstClearGold : boss.rematchGold) : 0;
+      const xpGained = won ? (isFirstClear ? 100 * boss.index : 30) : 15;
+      const elementsGained = isFirstClear ? boss.firstClearElements : {};
+
+      setState((prev) => {
+        const prevTodayUsed = prev.bossBattleDate === today ? prev.bossBattlesToday : 0;
+        const nextElements = { ...prev.elements };
+        const nextDiscovered = new Set(prev.discoveredElements);
+        (Object.entries(elementsGained) as [ElementId, number][]).forEach(([id, count]) => {
+          if (count > 0) {
+            nextElements[id] = (nextElements[id] ?? 0) + count;
+            nextDiscovered.add(id);
+          }
+        });
+        const nextDefeated =
+          won && !prev.defeatedBosses.includes(bossId)
+            ? [...prev.defeatedBosses, bossId]
+            : prev.defeatedBosses;
+
+        return {
+          ...prev,
+          gold: prev.gold + goldGained,
+          totalGoldEarned: prev.totalGoldEarned + goldGained,
+          xp: prev.xp + xpGained,
+          elements: nextElements,
+          discoveredElements: Array.from(nextDiscovered),
+          defeatedBosses: nextDefeated,
+          bossBattleDate: today,
+          bossBattlesToday: prevTodayUsed + 1,
+        };
+      });
+
+      return { allowed: true, isFirstClear, goldGained, xpGained, elementsGained };
+    },
+    [state.bossBattleDate, state.bossBattlesToday, state.defeatedBosses]
+  );
+
   const deductGold = useCallback((amount: number) => {
     const safeAmount = Math.max(0, Math.round(amount));
     if (safeAmount <= 0) return;
@@ -1037,6 +1098,7 @@ export function useGameState() {
     buyElement,
     rollElementGacha,
     recordElementQuizResult,
+    recordBossBattleResult,
     rewardQuizCorrect,
     deductGold,
     claimAchievement,

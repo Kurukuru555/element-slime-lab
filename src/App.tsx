@@ -18,6 +18,7 @@ import { ParentPinModal } from './components/ParentPinModal';
 import { ParentDashboard } from './components/ParentDashboard';
 import { HelpGuideModal } from './components/HelpGuideModal';
 import { ElementQuizModal } from './components/ElementQuizModal';
+import { BossArenaModal } from './components/BossArenaModal';
 import { ScarySlimeAlert, ScarySlimeModal } from './components/ScarySlimeModal';
 import { RemoteAuthPayload } from './components/StudyTimerCard';
 import {
@@ -108,6 +109,7 @@ export default function App() {
     buyElement,
     rollElementGacha,
     recordElementQuizResult,
+    recordBossBattleResult,
     deductGold,
     claimAchievement,
     debugRefillAllElements,
@@ -138,6 +140,7 @@ export default function App() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [quizOpen, setQuizOpen] = useState(false);
   const [quizMode, setQuizMode] = useState<'popup' | 'dojo'>('popup');
+  const [bossArenaOpen, setBossArenaOpen] = useState(false);
   const [scarySlimeAlert, setScarySlimeAlert] = useState<ScarySlimeAlert | null>(null);
   const lastScaryLineIdxRef = useRef(-1);
   const activeTabRef = useRef<TabId>(activeTab);
@@ -750,6 +753,7 @@ export default function App() {
               onSubmitTest={submitTestScore}
               onSynthesize={synthesize}
               onSynthesisDone={(out) => setSynthesisOutcome(out)}
+              onOpenBossArena={() => setBossArenaOpen(true)}
               onNotify={showToast}
             />
           )}
@@ -991,6 +995,14 @@ export default function App() {
             </div>
           </div>
         )}
+
+        {/* 9大ボスバトル・アリーナモーダル */}
+        <BossArenaModal
+          open={bossArenaOpen}
+          state={state}
+          onRecordBattle={recordBossBattleResult}
+          onClose={() => setBossArenaOpen(false)}
+        />
 
         {/* スマホ見すぎ監視スライムモーダル */}
         <ScarySlimeModal

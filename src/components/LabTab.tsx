@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import confetti from 'canvas-confetti';
-import { FlaskConical, Sparkles, GraduationCap, CheckCircle2, Moon, Zap, Search, Lock, Unlock } from 'lucide-react';
+import { FlaskConical, Sparkles, GraduationCap, CheckCircle2, Moon, Zap, Search, Lock, Unlock, Swords } from 'lucide-react';
 import { ElementId, GameState, TestSubject } from '../types/game';
 import { ELEMENT_LIST, ELEMENTS } from '../data/elements';
 import { DAILY_MISSIONS, TEST_SUBJECTS } from '../data/labData';
-import { TimeMultiplierInfo, TestRewardResult } from '../utils/gameLogic';
+import { calculateLabBattleStats, MAX_BOSS_BATTLES_PER_DAY } from '../data/bosses';
+import { getTodayKey, TimeMultiplierInfo, TestRewardResult } from '../utils/gameLogic';
 import { SynthesisOutcome } from '../hooks/useGameState';
 import { RemoteAuthPayload } from './StudyTimerCard';
 import { sound } from '../utils/sound';
@@ -27,6 +28,7 @@ interface LabTabProps {
   onSubmitTest: (subject: TestSubject, score: number, timeMultiplier: number) => TestRewardResult;
   onSynthesize: (elA: ElementId, elB: ElementId, timeMultiplier: number) => SynthesisOutcome | null;
   onSynthesisDone: (outcome: SynthesisOutcome) => void;
+  onOpenBossArena: () => void;
   onNotify: (msg: string) => void;
 }
 
@@ -39,8 +41,17 @@ export const LabTab: React.FC<LabTabProps> = ({
   onSubmitTest,
   onSynthesize,
   onSynthesisDone,
+  onOpenBossArena,
   onNotify,
 }) => {
+  const labBattleStats = useMemo(
+    () => calculateLabBattleStats(state.discoveredRecipes),
+    [state.discoveredRecipes]
+  );
+  const bossBattlesLeft = Math.max(
+    0,
+    MAX_BOSS_BATTLES_PER_DAY - (state.bossBattleDate === getTodayKey() ? state.bossBattlesToday : 0)
+  );
   const [slotA, setSlotA] = useState<ElementId | null>(null);
   const [slotB, setSlotB] = useState<ElementId | null>(null);
   const [isMixing, setIsMixing] = useState(false);
@@ -427,6 +438,34 @@ export const LabTab: React.FC<LabTabProps> = ({
               })
             )}
           </div>
+        </div>
+      </section>
+
+      {/* 9大ボスバトル・アリーナ入口 */}
+      <section className="rounded-3xl p-3.5 bg-gradient-to-r from-rose-950/60 via-slate-900/95 to-amber-950/45 border border-amber-400/50 shadow-lg space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-black text-amber-200 flex items-center gap-1.5">
+              <Swords className="w-4 h-4 text-rose-400" />
+              9大ボスバトル（撃破 {state.defeatedBosses.length}/9）
+            </h2>
+            <div className="text-[10px] font-bold text-slate-300 mt-0.5 flex items-center gap-2">
+              <span className="text-emerald-300">💚{labBattleStats.vitality}</span>
+              <span className="text-rose-300">⚔️{labBattleStats.power}</span>
+              <span className="text-amber-300">⚡{labBattleStats.agility}</span>
+              <span className="text-slate-400">｜本日あと {bossBattlesLeft}/3回</span>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              sound.playTap();
+              onOpenBossArena();
+            }}
+            className="px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-rose-500 to-amber-400 text-slate-950 font-black text-xs shadow active:scale-95 transition shrink-0"
+          >
+            ⚔️ 挑む！
+          </button>
         </div>
       </section>
 

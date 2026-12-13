@@ -3,6 +3,7 @@ import { Atom, BookOpen, Sparkles, X, Lock, Search } from 'lucide-react';
 import { CreationCategory, ElementId, GameState, RecipeItem } from '../types/game';
 import { ELEMENT_LIST, ELEMENTS } from '../data/elements';
 import { RECIPES } from '../data/recipes';
+import { BATTLE_STAT_META, getRecipeBattleStat } from '../data/bosses';
 import { sound } from '../utils/sound';
 
 interface EncyclopediaTabProps {
@@ -253,6 +254,9 @@ export const EncyclopediaTab: React.FC<EncyclopediaTabProps> = ({ state, onOpenQ
             const entry = state.discoveredRecipes[r.id];
             const isFound = Boolean(entry?.normal || entry?.isotope);
             const hasIsotope = Boolean(entry?.isotope);
+            const bStat = getRecipeBattleStat(r);
+            const bMeta = BATTLE_STAT_META[bStat.type];
+            const statTotal = bStat.baseValue + (hasIsotope ? bStat.isotopeBonus : 0);
 
             return (
               <button
@@ -285,6 +289,9 @@ export const EncyclopediaTab: React.FC<EncyclopediaTabProps> = ({ state, onOpenQ
                     {isFound
                       ? r.formula
                       : `${r.ingredients[0]} + ${r.ingredients[1]}${r.pressMinLevel ? ' (超高圧)' : ''}`}
+                  </div>
+                  <div className={`text-[9px] font-black mt-0.5 ${bMeta.colorClass}`}>
+                    {bMeta.emoji}+{statTotal}
                   </div>
                 </div>
               </button>
