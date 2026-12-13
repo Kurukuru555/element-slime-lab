@@ -92,7 +92,7 @@ export const DebugPanel: React.FC<DebugPanelProps> = ({
             />
             <div className="flex justify-between text-[10px] text-slate-400 mt-0.5">
               <span>6:00 (2.0x)</span>
-              <span>15:00</span>
+              <span>17:00</span>
               <span>20:00 (1.0x)</span>
               <span>21:00 (おやすみ)</span>
               <span>23:00</span>

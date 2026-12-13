@@ -14,8 +14,8 @@ export interface TimeMultiplierInfo {
 
 /**
  * 時間帯による報酬倍率カーブ:
- * - 6:00 〜 15:00: 2.00倍（ピークタイム）
- * - 15:00 〜 20:00: 2.00倍 → 1.00倍 へ線形減衰
+ * - 6:00 〜 17:00: 2.00倍（ピークタイム）
+ * - 17:00 〜 20:00: 2.00倍 → 1.00倍 へ線形減衰
  * - 20:00 〜 21:00: 1.00倍 → 0.00倍 へ急減衰
  * - 21:00 〜 翌5:59: 0.00倍（おやすみタイム：実験・ミッション受付停止）
  */
@@ -32,7 +32,7 @@ export function getTimeMultiplierInfo(overrideHourFloat: number | null): TimeMul
   const mm = Math.floor((hourFloat - Math.floor(hourFloat)) * 60);
   const timeText = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
 
-  if (hourFloat >= 6 && hourFloat < 15) {
+  if (hourFloat >= 6 && hourFloat < 17) {
     return {
       hourFloat,
       multiplier: 2.0,
@@ -43,8 +43,8 @@ export function getTimeMultiplierInfo(overrideHourFloat: number | null): TimeMul
     };
   }
 
-  if (hourFloat >= 15 && hourFloat < 20) {
-    const ratio = (hourFloat - 15) / 5; // 0..1
+  if (hourFloat >= 17 && hourFloat < 20) {
+    const ratio = (hourFloat - 17) / 3; // 0..1
     const multiplier = Math.max(1.0, Number((2.0 - ratio * 1.0).toFixed(2)));
     return {
       hourFloat,
