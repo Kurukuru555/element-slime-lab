@@ -23,6 +23,7 @@ import {
   TestRewardResult,
 } from '../utils/gameLogic';
 import { sound } from '../utils/sound';
+import { generateFamilyCode } from '../utils/remoteApproval';
 
 const STORAGE_KEY = 'slime_lab_save_v1';
 
@@ -86,6 +87,8 @@ export function createInitialState(): GameState {
     soundMuted: false,
     parentPin: '1234',
     parentPinChanged: false,
+    familyId: generateFamilyCode(),
+    claimedRemoteIds: [],
   };
 }
 
@@ -164,6 +167,20 @@ export function useGameState() {
       parentPinChanged: true,
     }));
     sound.playUpgrade();
+  }, []);
+
+  const setFamilyId = useCallback((familyId: string) => {
+    const clean = familyId.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 32);
+    if (!clean) return;
+    setState((prev) => ({ ...prev, familyId: clean }));
+  }, []);
+
+  const markRemoteClaimed = useCallback((ids: string[]) => {
+    if (ids.length === 0) return;
+    setState((prev) => ({
+      ...prev,
+      claimedRemoteIds: Array.from(new Set([...prev.claimedRemoteIds, ...ids])).slice(-100),
+    }));
   }, []);
 
   const startStudyTimer = useCallback((mode?: StudyMode) => {
@@ -796,6 +813,8 @@ export function useGameState() {
     state,
     toggleMute,
     updateParentPin,
+    setFamilyId,
+    markRemoteClaimed,
     startStudyTimer,
     pauseStudyTimer,
     switchStudyMode,

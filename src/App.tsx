@@ -1,8 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { FlaskConical, Store, BookOpen, Trophy } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import confetti from 'canvas-confetti';
+import { FlaskConical, Store, BookOpen, Trophy, Clock } from 'lucide-react';
 import { useGameState, SynthesisOutcome } from './hooks/useGameState';
 import { getTimeMultiplierInfo } from './utils/gameLogic';
 import { ACHIEVEMENTS } from './data/labData';
+import { StudyMode, TestSubject } from './types/game';
 import { Header } from './components/Header';
 import { LabTab } from './components/LabTab';
 import { ShopTab } from './components/ShopTab';
@@ -11,6 +13,15 @@ import { RecordsTab } from './components/RecordsTab';
 import { SynthesisModal } from './components/SynthesisModal';
 import { DebugPanel } from './components/DebugPanel';
 import { ParentPinModal } from './components/ParentPinModal';
+import { ParentDashboard } from './components/ParentDashboard';
+import { RemoteAuthPayload } from './components/StudyTimerCard';
+import {
+  claimRemoteApprovals,
+  createRemoteApproval,
+  fetchFamilyState,
+  RemoteApprovalRequest,
+  updateRemoteFamilySettings,
+} from './utils/remoteApproval';
 import { sound } from './utils/sound';
 
 type TabId = 'lab' | 'shop' | 'dex' | 'records';
@@ -20,6 +31,8 @@ export default function App() {
     state,
     toggleMute,
     updateParentPin,
+    setFamilyId,
+    markRemoteClaimed,
     startStudyTimer,
     pauseStudyTimer,
     switchStudyMode,
@@ -45,23 +58,42 @@ export default function App() {
     resetGame,
   } = useGameState();
 
+  // Check URL query for ?parent=1&family=XXXX
+  const urlParams = useMemo(() => new URLSearchParams(window.location.search), []);
+  const initialParentMode = urlParams.get('parent') === '1';
+  const urlFamily = urlParams.get('family');
+
+  const [showParentDashboard, setShowParentDashboard] = useState(initialParentMode);
   const [activeTab, setActiveTab] = useState<TabId>('lab');
   const [overrideHour, setOverrideHour] = useState<number | null>(null);
   const [tick, setTick] = useState(0);
   const [synthesisOutcome, setSynthesisOutcome] = useState<SynthesisOutcome | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
+  // Remote approval state
+  const [pendingRemoteList, setPendingRemoteList] = useState<RemoteApprovalRequest[]>([]);
+  const [sendingRemote, setSendingRemote] = useState(false);
+  const processingIdsRef = useRef<Set<string>>(new Set());
+
   // Parent PIN lock state (3-minute optional session unlock)
   const [parentUnlockedUntil, setParentUnlockedUntil] = useState<number>(0);
   const [pinModalOpen, setPinModalOpen] = useState(false);
   const [pinModalMode, setPinModalMode] = useState<'verify' | 'change'>('verify');
-  const [pendingAction, setPendingAction] = useState<{ label: string; fn: () => void } | null>(
-    null
-  );
+  const [pendingAction, setPendingAction] = useState<{
+    label: string;
+    fn: () => void;
+    remote?: RemoteAuthPayload;
+  } | null>(null);
+
+  // Sync familyId from URL if opened via parent link
+  useEffect(() => {
+    if (urlFamily) {
+      setFamilyId(urlFamily);
+    }
+  }, [urlFamily, setFamilyId]);
 
   const isParentUnlocked = Date.now() < parentUnlockedUntil;
 
-  // Auto-expire parent unlock timer
   useEffect(() => {
     if (parentUnlockedUntil <= Date.now()) return;
     const remaining = parentUnlockedUntil - Date.now();
@@ -71,29 +103,131 @@ export default function App() {
     return () => window.clearTimeout(id);
   }, [parentUnlockedUntil]);
 
-  const requireParentAuth = (label: string, action: () => void) => {
-    if (Date.now() < parentUnlockedUntil) {
-      action();
-      return;
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = window.setTimeout(() => setToast(null), 3800);
+    return () => window.clearTimeout(t);
+  }, [toast]);
+
+  // Poll Netlify backend for approved/rejected requests & remote screen limit
+  const syncRemoteApprovals = useCallback(async () => {
+    if (showParentDashboard || !state.familyId) return;
+    const data = await fetchFamilyState(state.familyId);
+    if (!data) return;
+
+    // Sync remote screen limit if parent changed it and timer isn't currently running
+    if (
+      !state.screenTimer.isRunning &&
+      data.screenLimitMinutes &&
+      data.screenLimitMinutes !== state.screenTimer.limitMinutes
+    ) {
+      setScreenTimerMinutes(data.screenLimitMinutes);
     }
-    sound.playTap();
-    setPendingAction({ label, fn: action });
-    setPinModalMode('verify');
-    setPinModalOpen(true);
-  };
 
-  const handleOpenPinSettings = () => {
-    sound.playTap();
-    setPendingAction(null);
-    setPinModalMode('change');
-    setPinModalOpen(true);
-  };
+    const pending = data.requests.filter((r) => r.status === 'pending');
+    setPendingRemoteList(pending);
 
-  const handleLockParent = () => {
-    sound.playTap();
-    setParentUnlockedUntil(0);
-    showToast('🔒 おやロックをかけたよ！');
-  };
+    const readyToProcess = data.requests.filter(
+      (r) =>
+        (r.status === 'approved' || r.status === 'rejected') &&
+        !state.claimedRemoteIds.includes(r.id) &&
+        !processingIdsRef.current.has(r.id)
+    );
+
+    if (readyToProcess.length === 0) return;
+
+    const processedIds: string[] = [];
+    let approvedCount = 0;
+    let lastApprovedTitle = '';
+
+    for (const req of readyToProcess) {
+      processingIdsRef.current.add(req.id);
+      processedIds.push(req.id);
+
+      if (req.status === 'approved') {
+        approvedCount += 1;
+        lastApprovedTitle = req.title;
+        const p = req.payload ?? {};
+
+        if (req.kind === 'mission') {
+          completeMission(
+            String(p.missionId ?? 'remote'),
+            Number(p.baseCount ?? 2),
+            Number(p.xpReward ?? 25),
+            Number(p.timeMultiplier ?? 1)
+          );
+        } else if (req.kind === 'study') {
+          if (p.mode === 'homework' || p.mode === 'extra') {
+            switchStudyMode(p.mode as StudyMode);
+          }
+          finishStudyTimer(Number(p.elapsedSec ?? 60), Number(p.timeMultiplier ?? 1));
+        } else if (req.kind === 'screen') {
+          finishScreenTimer(Boolean(p.inTime ?? true), Number(p.timeMultiplier ?? 1));
+        } else if (req.kind === 'test') {
+          submitTestScore(
+            (p.subject as TestSubject) ?? '算数',
+            Number(p.score ?? 80),
+            Number(p.timeMultiplier ?? 1)
+          );
+        }
+      } else if (req.status === 'rejected') {
+        sound.playError();
+        showToast(`📣 「${req.title}」はもう一度チェックしてね！`);
+      }
+    }
+
+    if (processedIds.length > 0) {
+      markRemoteClaimed(processedIds);
+      await claimRemoteApprovals(state.familyId, processedIds);
+    }
+
+    if (approvedCount > 0) {
+      confetti({
+        particleCount: 110,
+        spread: 95,
+        origin: { y: 0.55 },
+        colors: ['#22d3ee', '#34d399', '#facc15', '#f472b6'],
+      });
+      sound.playIsotopeFanfare();
+      showToast(
+        approvedCount === 1
+          ? `🎉 おうちの人から承認されたよ！「${lastApprovedTitle}」のごほうびGET！`
+          : `🎉 おうちの人から${approvedCount}件承認されたよ！ごほうびまとめてGET！`
+      );
+    }
+  }, [
+    showParentDashboard,
+    state.familyId,
+    state.screenTimer.isRunning,
+    state.screenTimer.limitMinutes,
+    state.claimedRemoteIds,
+    setScreenTimerMinutes,
+    completeMission,
+    switchStudyMode,
+    finishStudyTimer,
+    finishScreenTimer,
+    submitTestScore,
+    markRemoteClaimed,
+    showToast,
+  ]);
+
+  useEffect(() => {
+    if (showParentDashboard) return;
+    syncRemoteApprovals();
+    const id = window.setInterval(syncRemoteApprovals, 10000);
+    const onVis = () => {
+      if (document.visibilityState === 'visible') syncRemoteApprovals();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [showParentDashboard, syncRemoteApprovals]);
 
   // Refresh clock every 30s when using real time
   useEffect(() => {
@@ -115,15 +249,82 @@ export default function App() {
     [state]
   );
 
-  const showToast = (msg: string) => {
-    setToast(msg);
+  const requireParentAuth = (
+    label: string,
+    action: () => void,
+    remote?: RemoteAuthPayload
+  ) => {
+    if (Date.now() < parentUnlockedUntil) {
+      action();
+      return;
+    }
+    sound.playTap();
+    setPendingAction({ label, fn: action, remote });
+    setPinModalMode('verify');
+    setPinModalOpen(true);
   };
 
-  useEffect(() => {
-    if (!toast) return;
-    const t = window.setTimeout(() => setToast(null), 3200);
-    return () => window.clearTimeout(t);
-  }, [toast]);
+  const handleSendRemoteRequest = async () => {
+    if (!pendingAction?.remote || sendingRemote) return;
+    setSendingRemote(true);
+    const res = await createRemoteApproval({
+      familyId: state.familyId,
+      initialPin: state.parentPin,
+      kind: pendingAction.remote.kind,
+      title: pendingAction.remote.title,
+      detail: pendingAction.remote.detail,
+      payload: pendingAction.remote.payload,
+    });
+    setSendingRemote(false);
+
+    if (res.ok) {
+      sound.playSynthesisSuccess();
+      pendingAction.remote.onSent?.();
+      if (res.family) {
+        setPendingRemoteList(res.family.requests.filter((r) => r.status === 'pending'));
+      }
+      setPinModalOpen(false);
+      setPendingAction(null);
+      showToast(
+        res.notified
+          ? '📩 おうちの人のスマホに通知を送ったよ！承認を待とう！'
+          : '📩 おや承認画面に送ったよ！承認されたら自動で届くぞ！'
+      );
+    } else {
+      sound.playError();
+      showToast('送信できなかったよ（Netlify公開後にリモート承認が使えます）');
+    }
+  };
+
+  const handleOpenPinSettings = () => {
+    sound.playTap();
+    setPendingAction(null);
+    setPinModalMode('change');
+    setPinModalOpen(true);
+  };
+
+  const handleLockParent = () => {
+    sound.playTap();
+    setParentUnlockedUntil(0);
+    showToast('🔒 おやロックをかけたよ！');
+  };
+
+  // Render Parent Dashboard if ?parent=1 or opened from settings
+  if (showParentDashboard) {
+    return (
+      <ParentDashboard
+        initialFamilyId={urlFamily || state.familyId}
+        localPin={state.parentPin}
+        onSyncLocalPin={updateParentPin}
+        onBackToApp={() => {
+          setShowParentDashboard(false);
+          if (window.location.search.includes('parent=1')) {
+            window.history.replaceState({}, '', window.location.pathname);
+          }
+        }}
+      />
+    );
+  }
 
   const tabs: { id: TabId; label: string; icon: React.ReactNode; badge?: number }[] = [
     { id: 'lab', label: '実験室', icon: <FlaskConical className="w-5 h-5" /> },
@@ -153,6 +354,22 @@ export default function App() {
           onOpenPinSettings={handleOpenPinSettings}
           onToggleMute={toggleMute}
         />
+
+        {/* おや承認まちバナー */}
+        {pendingRemoteList.length > 0 && (
+          <div className="mx-3 mt-2 px-3 py-2 rounded-2xl bg-cyan-950/80 border border-cyan-400/50 flex items-center justify-between gap-2 text-xs text-cyan-100">
+            <span className="flex items-center gap-1.5 font-bold">
+              <Clock className="w-4 h-4 text-cyan-300 animate-spin" />
+              おうちの人の確認まち（{pendingRemoteList.length}件）
+            </span>
+            <button
+              onClick={syncRemoteApprovals}
+              className="px-2 py-0.5 rounded-lg bg-cyan-400/20 border border-cyan-300/40 text-[10px] font-black text-cyan-200"
+            >
+              いま確認
+            </button>
+          </div>
+        )}
 
         {/* トースト通知 */}
         {toast && (
@@ -272,13 +489,20 @@ export default function App() {
           onClose={() => setSynthesisOutcome(null)}
         />
 
-        {/* おや暗証番号ロックモーダル */}
+        {/* おや暗証番号ロック＆リモート送信モーダル */}
         <ParentPinModal
           open={pinModalOpen}
           mode={pinModalMode}
           actionLabel={pendingAction?.label}
           correctPin={state.parentPin}
           pinChanged={state.parentPinChanged}
+          canSendRemote={Boolean(pendingAction?.remote)}
+          sendingRemote={sendingRemote}
+          onSendRemote={handleSendRemoteRequest}
+          onOpenParentDashboard={() => {
+            setPinModalOpen(false);
+            setShowParentDashboard(true);
+          }}
           onSuccessVerify={(keepUnlocked) => {
             setPinModalOpen(false);
             if (keepUnlocked) {
@@ -289,7 +513,13 @@ export default function App() {
             if (fn) fn();
           }}
           onChangePin={(newPin) => {
+            const oldPin = state.parentPin;
             updateParentPin(newPin);
+            updateRemoteFamilySettings({
+              familyId: state.familyId,
+              pin: oldPin,
+              newPin,
+            });
             setPinModalOpen(false);
             showToast('🔐 おや暗証番号を新しく保存したよ！');
           }}

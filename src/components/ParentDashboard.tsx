@@ -1,0 +1,494 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  ShieldCheck,
+  CheckCircle2,
+  XCircle,
+  RefreshCw,
+  Bell,
+  Copy,
+  Check,
+  Gamepad2,
+  KeyRound,
+  ArrowLeft,
+  Send,
+} from 'lucide-react';
+import {
+  decideRemoteApproval,
+  fetchFamilyState,
+  RemoteFamilyState,
+  sendTestNotification,
+  updateRemoteFamilySettings,
+  verifyRemotePin,
+} from '../utils/remoteApproval';
+import { sound } from '../utils/sound';
+
+interface ParentDashboardProps {
+  initialFamilyId: string;
+  localPin: string;
+  onSyncLocalPin?: (newPin: string) => void;
+  onBackToApp?: () => void;
+}
+
+export const ParentDashboard: React.FC<ParentDashboardProps> = ({
+  initialFamilyId,
+  localPin,
+  onSyncLocalPin,
+  onBackToApp,
+}) => {
+  const [familyId, setFamilyId] = useState(initialFamilyId);
+  const [pinInput, setPinInput] = useState('');
+  const [verifiedPin, setVerifiedPin] = useState<string | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  const [familyData, setFamilyData] = useState<RemoteFamilyState | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [copiedUrl, setCopiedUrl] = useState(false);
+
+  // Settings form
+  const [parentTopic, setParentTopic] = useState('');
+  const [childTopic, setChildTopic] = useState('');
+  const [screenMin, setScreenMin] = useState('30');
+  const [newPin, setNewPin] = useState('');
+
+  const parentShareUrl = `${window.location.origin}${window.location.pathname}?parent=1&family=${encodeURIComponent(
+    familyId
+  )}`;
+
+  const loadData = useCallback(async () => {
+    if (!familyId) return;
+    setLoading(true);
+    const data = await fetchFamilyState(familyId);
+    setLoading(false);
+    if (data) {
+      setFamilyData(data);
+      setParentTopic((prev) => (prev === '' ? data.parentNtfyTopic : prev));
+      setChildTopic((prev) => (prev === '' ? data.childNtfyTopic : prev));
+      setScreenMin(String(data.screenLimitMinutes));
+    }
+  }, [familyId]);
+
+  useEffect(() => {
+    if (!verifiedPin) return;
+    loadData();
+    const id = window.setInterval(loadData, 8000);
+    return () => window.clearInterval(id);
+  }, [verifiedPin, loadData]);
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    const cleanFamily = familyId.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    if (!cleanFamily) {
+      setAuthError('家族コードを入力してください');
+      return;
+    }
+    setFamilyId(cleanFamily);
+
+    const res = await verifyRemotePin(cleanFamily, pinInput);
+    if (res.ok && res.family) {
+      sound.playSynthesisSuccess();
+      setVerifiedPin(pinInput);
+      setFamilyData(res.family);
+      setParentTopic(res.family.parentNtfyTopic);
+      setChildTopic(res.family.childNtfyTopic);
+      setScreenMin(String(res.family.screenLimitMinutes));
+      return;
+    }
+
+    // Fallback when API isn't deployed (e.g. GitHub Pages)
+    if (res.error === '通信に失敗しました' && pinInput === localPin) {
+      setAuthError('※Netlifyにデプロイすると親スマホからのリアルタイム承認が有効になります');
+      return;
+    }
+
+    sound.playError();
+    setAuthError(res.error || '暗証番号がちがいます');
+  };
+
+  const handleDecision = async (requestId: string, decision: 'approved' | 'rejected') => {
+    if (!verifiedPin) return;
+    const res = await decideRemoteApproval({
+      familyId,
+      pin: verifiedPin,
+      requestId,
+      decision,
+    });
+    if (res.ok && res.family) {
+      setFamilyData(res.family);
+      if (decision === 'approved') {
+        sound.playSynthesisSuccess();
+        setStatusMsg(
+          res.notifiedChild
+            ? '✅ 承認しました！子どものスマホに通知＆ごほうびを送ったよ！'
+            : '✅ 承認しました！子どものアプリに自動で届きます！'
+        );
+      } else {
+        sound.playTap();
+        setStatusMsg('❌ やりなおしにしました');
+      }
+    } else {
+      sound.playError();
+      setStatusMsg(res.error || '処理に失敗しました');
+    }
+  };
+
+  const handleSaveSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!verifiedPin) return;
+    const mins = Math.min(180, Math.max(5, Number(screenMin) || 30));
+    const trimmedNewPin = newPin.trim();
+    if (trimmedNewPin && !/^\d{4}$/.test(trimmedNewPin)) {
+      setStatusMsg('新しい暗証番号は4ケタの数字で入力してください');
+      return;
+    }
+
+    const res = await updateRemoteFamilySettings({
+      familyId,
+      pin: verifiedPin,
+      newPin: trimmedNewPin || undefined,
+      screenLimitMinutes: mins,
+      parentNtfyTopic: parentTopic.trim(),
+      childNtfyTopic: childTopic.trim(),
+    });
+
+    if (res.ok && res.family) {
+      setFamilyData(res.family);
+      if (trimmedNewPin) {
+        setVerifiedPin(trimmedNewPin);
+        setNewPin('');
+        onSyncLocalPin?.(trimmedNewPin);
+      }
+      sound.playUpgrade();
+      setStatusMsg('💾 おや設定を保存しました！子どものスマホにも自動反映されます');
+    } else {
+      sound.playError();
+      setStatusMsg(res.error || '保存に失敗しました');
+    }
+  };
+
+  const handleTestNotify = async (target: 'parent' | 'child') => {
+    if (!verifiedPin) return;
+    // Save current topics first
+    await updateRemoteFamilySettings({
+      familyId,
+      pin: verifiedPin,
+      parentNtfyTopic: parentTopic.trim(),
+      childNtfyTopic: childTopic.trim(),
+    });
+    const ok = await sendTestNotification(familyId, verifiedPin, target);
+    setStatusMsg(
+      ok
+        ? `📩 ${target === 'parent' ? '親' : '子ども'}スマホへテスト通知を送りました！`
+        : '通知を送れませんでした。トピック名を確認してください。'
+    );
+  };
+
+  const handleCopyUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(parentShareUrl);
+      setCopiedUrl(true);
+      window.setTimeout(() => setCopiedUrl(false), 2000);
+    } catch {
+      setStatusMsg('URLを長押しでコピーしてください');
+    }
+  };
+
+  const pendingRequests = familyData?.requests.filter((r) => r.status === 'pending') ?? [];
+  const pastRequests = familyData?.requests.filter((r) => r.status !== 'pending').slice(0, 12) ?? [];
+
+  return (
+    <div className="min-h-screen cyber-grid-bg flex justify-center p-3">
+      <div className="w-full max-w-md space-y-4 pb-10">
+        {/* ヘッダー */}
+        <header className="rounded-3xl p-4 bg-slate-900/95 border border-amber-400/40 shadow-xl flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="w-10 h-10 rounded-2xl bg-amber-400/20 border border-amber-300/50 flex items-center justify-center text-amber-300">
+              <ShieldCheck className="w-6 h-6" />
+            </div>
+            <div>
+              <h1 className="text-base font-black text-white">スライム研究所・おや画面</h1>
+              <p className="text-[11px] text-amber-200/80 font-mono">家族コード：{familyId}</p>
+            </div>
+          </div>
+          {onBackToApp && (
+            <button
+              onClick={onBackToApp}
+              className="px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200 flex items-center gap-1"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              戻る
+            </button>
+          )}
+        </header>
+
+        {!verifiedPin ? (
+          /* ログイン画面 */
+          <form
+            onSubmit={handleLogin}
+            className="rounded-3xl p-5 bg-slate-900/95 border border-slate-700 space-y-4 shadow-xl"
+          >
+            <div>
+              <label className="text-xs font-bold text-slate-300 block mb-1">家族コード</label>
+              <input
+                type="text"
+                value={familyId}
+                onChange={(e) => setFamilyId(e.target.value.toUpperCase())}
+                className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm font-mono font-black text-cyan-300 outline-none focus:border-cyan-400"
+                placeholder="LAB-1234"
+              />
+            </div>
+
+            <div>
+              <label className="text-xs font-bold text-slate-300 block mb-1">
+                おや暗証番号（4ケタ・初期値 1234）
+              </label>
+              <input
+                type="password"
+                inputMode="numeric"
+                maxLength={4}
+                value={pinInput}
+                onChange={(e) => setPinInput(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                className="w-full px-3 py-3 rounded-xl bg-slate-950 border border-slate-700 text-center text-2xl font-mono font-black tracking-[0.5em] text-white outline-none focus:border-amber-400"
+                placeholder="••••"
+              />
+            </div>
+
+            {authError && (
+              <p className="text-xs font-bold text-rose-400 text-center">{authError}</p>
+            )}
+
+            <button
+              type="submit"
+              className="w-full py-3 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-400 text-slate-950 font-black text-sm shadow-lg active:scale-95 transition"
+            >
+              おや承認画面をひらく
+            </button>
+          </form>
+        ) : (
+          <>
+            {statusMsg && (
+              <div className="p-3 rounded-2xl bg-cyan-950/90 border border-cyan-400/60 text-xs font-bold text-cyan-100 text-center">
+                {statusMsg}
+              </div>
+            )}
+
+            {/* 承認待ちリクエスト一覧 */}
+            <section className="rounded-3xl p-4 bg-slate-900/95 border border-cyan-500/40 space-y-3 shadow-xl">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-black text-cyan-200">
+                  📩 承認まちリクエスト（{pendingRequests.length}件）
+                </h2>
+                <button
+                  onClick={loadData}
+                  className="px-2.5 py-1 rounded-xl bg-slate-800 border border-slate-700 text-[11px] font-bold text-slate-200 flex items-center gap-1 active:scale-95"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+                  更新
+                </button>
+              </div>
+
+              {pendingRequests.length === 0 ? (
+                <div className="py-6 text-center text-xs text-slate-400 bg-slate-950/60 rounded-2xl border border-slate-800">
+                  いま承認まちのリクエストはありません 👍
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {pendingRequests.map((req) => (
+                    <div
+                      key={req.id}
+                      className="p-3.5 rounded-2xl bg-slate-950/90 border border-amber-400/50 space-y-2.5"
+                    >
+                      <div>
+                        <div className="text-sm font-black text-white">{req.title}</div>
+                        <p className="text-xs text-slate-300 mt-0.5">{req.detail}</p>
+                        <p className="text-[10px] text-slate-500 mt-1">
+                          {new Date(req.createdAt).toLocaleTimeString('ja-JP', {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </p>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          onClick={() => handleDecision(req.id, 'approved')}
+                          className="py-2.5 rounded-xl bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 font-black text-xs flex items-center justify-center gap-1 shadow active:scale-95 transition"
+                        >
+                          <CheckCircle2 className="w-4 h-4" />
+                          承認する👍
+                        </button>
+                        <button
+                          onClick={() => handleDecision(req.id, 'rejected')}
+                          className="py-2.5 rounded-xl bg-rose-500/20 border border-rose-400/50 text-rose-300 font-black text-xs flex items-center justify-center gap-1 active:scale-95 transition"
+                        >
+                          <XCircle className="w-4 h-4" />
+                          やりなおし
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {/* 親スマホ共有URL */}
+            <section className="rounded-3xl p-4 bg-slate-900/95 border border-slate-700 space-y-2">
+              <div className="text-xs font-black text-amber-300">
+                📱 この画面を親のスマホにブックマークしよう
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  readOnly
+                  value={parentShareUrl}
+                  className="flex-1 px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-[11px] font-mono text-slate-300"
+                />
+                <button
+                  onClick={handleCopyUrl}
+                  className="px-3 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-black flex items-center gap-1 shrink-0 active:scale-95"
+                >
+                  {copiedUrl ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                  {copiedUrl ? 'コピー済' : 'コピー'}
+                </button>
+              </div>
+            </section>
+
+            {/* 遠隔設定・双方向プッシュ通知設定 */}
+            <form
+              onSubmit={handleSaveSettings}
+              className="rounded-3xl p-4 bg-slate-900/95 border border-slate-700 space-y-3.5"
+            >
+              <h2 className="text-sm font-black text-white flex items-center gap-1.5">
+                <Bell className="w-4 h-4 text-fuchsia-400" />
+                双方向プッシュ通知（ntfy）＆ 遠隔設定
+              </h2>
+
+              <p className="text-[11px] text-slate-400 leading-relaxed">
+                無料アプリ <strong>ntfy</strong>（iPhone/Android）に同じトピック名を登録すると、報告・承認のたびにスマホへプッシュ通知が届きます！
+              </p>
+
+              {/* 親通知トピック */}
+              <div>
+                <label className="text-xs font-bold text-slate-200 block mb-1">
+                  👩👨 親のスマホ通知トピック名（半角英数字）
+                </label>
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    value={parentTopic}
+                    onChange={(e) => setParentTopic(e.target.value)}
+                    placeholder={`例: slime-parent-${familyId.toLowerCase()}`}
+                    className="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white outline-none focus:border-cyan-400"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleTestNotify('parent')}
+                    className="px-2.5 py-2 rounded-xl bg-slate-800 border border-slate-700 text-[11px] font-bold text-cyan-300 flex items-center gap-1 shrink-0"
+                  >
+                    <Send className="w-3 h-3" />
+                    テスト
+                  </button>
+                </div>
+              </div>
+
+              {/* 子通知トピック */}
+              <div>
+                <label className="text-xs font-bold text-slate-200 block mb-1">
+                  👦 子どものスマホ通知トピック名（任意）
+                </label>
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    value={childTopic}
+                    onChange={(e) => setChildTopic(e.target.value)}
+                    placeholder={`例: slime-child-${familyId.toLowerCase()}`}
+                    className="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white outline-none focus:border-cyan-400"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleTestNotify('child')}
+                    className="px-2.5 py-2 rounded-xl bg-slate-800 border border-slate-700 text-[11px] font-bold text-emerald-300 flex items-center gap-1 shrink-0"
+                  >
+                    <Send className="w-3 h-3" />
+                    テスト
+                  </button>
+                </div>
+              </div>
+
+              {/* 遠隔ゲーム制限時間 */}
+              <div>
+                <label className="text-xs font-bold text-slate-200 flex items-center gap-1 mb-1">
+                  <Gamepad2 className="w-3.5 h-3.5 text-indigo-400" />
+                  今日のゲーム・テレビ制限時間（遠隔反映）
+                </label>
+                <div className="grid grid-cols-5 gap-1 mb-1.5">
+                  {[15, 20, 30, 45, 60].map((m) => (
+                    <button
+                      type="button"
+                      key={m}
+                      onClick={() => setScreenMin(String(m))}
+                      className={`py-1.5 rounded-xl text-xs font-black border ${
+                        Number(screenMin) === m
+                          ? 'bg-indigo-400 text-slate-950 border-indigo-300'
+                          : 'bg-slate-950 text-slate-300 border-slate-700'
+                      }`}
+                    >
+                      {m}分
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* PIN変更 */}
+              <div>
+                <label className="text-xs font-bold text-slate-200 flex items-center gap-1 mb-1">
+                  <KeyRound className="w-3.5 h-3.5 text-amber-300" />
+                  暗証番号を変更する場合のみ入力（4ケタ）
+                </label>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={4}
+                  value={newPin}
+                  onChange={(e) => setNewPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                  placeholder="変更しない場合は空欄"
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white outline-none focus:border-amber-400"
+                />
+              </div>
+
+              <button
+                type="submit"
+                className="w-full py-3 rounded-2xl bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 font-black text-sm shadow active:scale-95 transition"
+              >
+                設定を保存する
+              </button>
+            </form>
+
+            {/* 最近の承認履歴 */}
+            {pastRequests.length > 0 && (
+              <section className="rounded-3xl p-4 bg-slate-900/95 border border-slate-800 space-y-2">
+                <h3 className="text-xs font-black text-slate-300">さいきんの承認履歴</h3>
+                <div className="space-y-1.5">
+                  {pastRequests.map((r) => (
+                    <div
+                      key={r.id}
+                      className="px-3 py-2 rounded-xl bg-slate-950/75 border border-slate-800 flex items-center justify-between text-xs"
+                    >
+                      <span className="text-slate-200 truncate">{r.title}</span>
+                      <span
+                        className={`text-[10px] font-black shrink-0 ml-2 ${
+                          r.status === 'rejected' ? 'text-rose-400' : 'text-emerald-300'
+                        }`}
+                      >
+                        {r.status === 'rejected' ? 'やりなおし' : '承認済'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+};

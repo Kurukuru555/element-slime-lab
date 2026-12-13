@@ -3,6 +3,6 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
-  base: '/element-slime-lab/',
+  base: process.env.GITHUB_ACTIONS ? '/element-slime-lab/' : '/',
   plugins: [react(), tailwindcss()],
 });

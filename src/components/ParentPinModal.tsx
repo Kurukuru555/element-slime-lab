@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Lock, X, Delete, ShieldCheck, KeyRound } from 'lucide-react';
+import { Lock, X, Delete, ShieldCheck, KeyRound, Send, Smartphone } from 'lucide-react';
 import { sound } from '../utils/sound';
 
 interface ParentPinModalProps {
@@ -8,6 +8,10 @@ interface ParentPinModalProps {
   actionLabel?: string;
   correctPin: string;
   pinChanged: boolean;
+  canSendRemote?: boolean;
+  sendingRemote?: boolean;
+  onSendRemote?: () => void;
+  onOpenParentDashboard?: () => void;
   onSuccessVerify: (keepUnlocked: boolean) => void;
   onChangePin: (newPin: string) => void;
   onClose: () => void;
@@ -19,6 +23,10 @@ export const ParentPinModal: React.FC<ParentPinModalProps> = ({
   actionLabel,
   correctPin,
   pinChanged,
+  canSendRemote,
+  sendingRemote,
+  onSendRemote,
+  onOpenParentDashboard,
   onSuccessVerify,
   onChangePin,
   onClose,
@@ -122,6 +130,25 @@ export const ParentPinModal: React.FC<ParentPinModalProps> = ({
           </p>
         </div>
 
+        {/* リモート承認送信ボタン（親のスマホに飛ばす！） */}
+        {mode === 'verify' && canSendRemote && onSendRemote && (
+          <div className="mt-3 mb-2">
+            <button
+              onClick={onSendRemote}
+              disabled={sendingRemote}
+              className="w-full py-3 rounded-2xl bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-cyan-500/25 active:scale-95 transition disabled:opacity-60"
+            >
+              <Send className="w-4 h-4" />
+              {sendingRemote ? '送信中…' : '📩 親のスマホに送って承認してもらう'}
+            </button>
+            <div className="my-2 flex items-center gap-2 text-[10px] text-slate-500">
+              <div className="flex-1 h-px bg-slate-800" />
+              <span>または この場で暗証番号を入力</span>
+              <div className="flex-1 h-px bg-slate-800" />
+            </div>
+          </div>
+        )}
+
         {/* 4桁ドット表示 */}
         <div className="flex items-center justify-center gap-3 my-4">
           {[0, 1, 2, 3].map((i) => (
@@ -196,6 +223,16 @@ export const ParentPinModal: React.FC<ParentPinModalProps> = ({
           <p className="mt-3 text-center text-[10px] text-slate-400">
             ※初期暗証番号は <span className="font-mono font-bold text-amber-300">1234</span> です（ヘッダーの🔒から変更できます）
           </p>
+        )}
+
+        {mode === 'change' && onOpenParentDashboard && (
+          <button
+            onClick={onOpenParentDashboard}
+            className="mt-3 w-full py-2.5 rounded-2xl bg-cyan-500/15 border border-cyan-400/40 text-cyan-200 text-xs font-black flex items-center justify-center gap-1.5 active:scale-95 transition"
+          >
+            <Smartphone className="w-4 h-4" />
+            親スマホ連携・通知設定をひらく
+          </button>
         )}
       </div>
     </div>

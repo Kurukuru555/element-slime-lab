@@ -3,14 +3,27 @@ import confetti from 'canvas-confetti';
 import { Timer, Play, Pause, RotateCcw, Flame, Lock, Unlock, Sparkles } from 'lucide-react';
 import { ElementId, StudyMode, StudyTimerState } from '../types/game';
 import { ELEMENTS } from '../data/elements';
+import { RemoteRequestKind } from '../utils/remoteApproval';
 import { sound } from '../utils/sound';
+
+export interface RemoteAuthPayload {
+  kind: RemoteRequestKind;
+  title: string;
+  detail: string;
+  payload: Record<string, unknown>;
+  onSent?: () => void;
+}
 
 interface StudyTimerCardProps {
   timer: StudyTimerState;
   timeMultiplier: number;
   isSleep: boolean;
   isParentUnlocked: boolean;
-  onRequireParentAuth: (label: string, action: () => void) => void;
+  onRequireParentAuth: (
+    label: string,
+    action: () => void,
+    remote?: RemoteAuthPayload
+  ) => void;
   onStart: (mode?: StudyMode) => void;
   onPause: () => void;
   onSwitchMode: (mode: StudyMode) => void;
@@ -71,25 +84,35 @@ export const StudyTimerCard: React.FC<StudyTimerCardProps> = ({
       return;
     }
     const modeLabel = isBoost ? '宿題以外の勉強（1.5倍ブースト）' : '学校の宿題';
-    onRequireParentAuth(`${modeLabel} ${Math.max(1, mins)}分の完了確認`, () => {
-      const res = onFinish(elapsedSec, timeMultiplier);
-      const elSummary = (Object.entries(res.gained) as [ElementId, number][])
-        .map(([id, c]) => `${ELEMENTS[id].symbol}×${c}`)
-        .join(' ');
-      if (res.isBoost) {
-        confetti({
-          particleCount: 95,
-          spread: 85,
-          origin: { y: 0.6 },
-          colors: ['#f97316', '#facc15', '#22d3ee', '#f472b6'],
-        });
+    onRequireParentAuth(
+      `${modeLabel} ${Math.max(1, mins)}分の完了確認`,
+      () => {
+        const res = onFinish(elapsedSec, timeMultiplier);
+        const elSummary = (Object.entries(res.gained) as [ElementId, number][])
+          .map(([id, c]) => `${ELEMENTS[id].symbol}×${c}`)
+          .join(' ');
+        if (res.isBoost) {
+          confetti({
+            particleCount: 95,
+            spread: 85,
+            origin: { y: 0.6 },
+            colors: ['#f97316', '#facc15', '#22d3ee', '#f472b6'],
+          });
+        }
+        onNotify(
+          `${res.cleanedDust ? '🧹ホコリ掃除完了！ ' : ''}${
+            res.isBoost ? '🚀自主勉強ブースト！' : '📝宿題完了！'
+          } ${res.minutes}分がんばった！ +${res.xpGained}XP ＆ ${elSummary}`
+        );
+      },
+      {
+        kind: 'study',
+        title: `${isBoost ? '🚀 宿題以外の勉強' : '📝 学校の宿題'}（${Math.max(1, mins)}分）`,
+        detail: `${isBoost ? '1.5倍ブースト対象！ ' : ''}獲得予定 +${previewXp} XP`,
+        payload: { elapsedSec, mode: timer.mode, timeMultiplier },
+        onSent: () => onReset(),
       }
-      onNotify(
-        `${res.cleanedDust ? '🧹ホコリ掃除完了！ ' : ''}${
-          res.isBoost ? '🚀自主勉強ブースト！' : '📝宿題完了！'
-        } ${res.minutes}分がんばった！ +${res.xpGained}XP ＆ ${elSummary}`
-      );
-    });
+    );
   };
 
   return (

@@ -6,7 +6,7 @@ import { ELEMENT_LIST, ELEMENTS } from '../data/elements';
 import { DAILY_MISSIONS, TEST_SUBJECTS } from '../data/labData';
 import { TimeMultiplierInfo, TestRewardResult } from '../utils/gameLogic';
 import { SynthesisOutcome } from '../hooks/useGameState';
-import { StudyTimerCard } from './StudyTimerCard';
+import { StudyTimerCard, RemoteAuthPayload } from './StudyTimerCard';
 import { ScreenTimerCard } from './ScreenTimerCard';
 import { sound } from '../utils/sound';
 
@@ -14,7 +14,11 @@ interface LabTabProps {
   state: GameState;
   timeInfo: TimeMultiplierInfo;
   isParentUnlocked: boolean;
-  onRequireParentAuth: (label: string, action: () => void) => void;
+  onRequireParentAuth: (
+    label: string,
+    action: () => void,
+    remote?: RemoteAuthPayload
+  ) => void;
   onStartStudy: (mode?: StudyMode) => void;
   onPauseStudy: () => void;
   onSwitchStudyMode: (mode: StudyMode) => void;
@@ -165,15 +169,24 @@ export const LabTab: React.FC<LabTabProps> = ({
       onNotify('21:00〜5:59はおやすみタイム！ミッションは朝6時から受付だよ');
       return;
     }
-    onRequireParentAuth(`ミッション「${missionTitle}」`, () => {
-      const res = onCompleteMission(missionId, baseCount, xpReward, timeInfo.multiplier);
-      const summary = (Object.entries(res.gained) as [ElementId, number][])
-        .map(([id, c]) => `${ELEMENTS[id].symbol}×${c}`)
-        .join(' ');
-      onNotify(
-        `${res.cleanedDust ? '🧹ホコリ掃除完了！ ' : ''}ミッション達成！ ${summary} (+${res.xpGained}XP)`
-      );
-    });
+    onRequireParentAuth(
+      `ミッション「${missionTitle}」`,
+      () => {
+        const res = onCompleteMission(missionId, baseCount, xpReward, timeInfo.multiplier);
+        const summary = (Object.entries(res.gained) as [ElementId, number][])
+          .map(([id, c]) => `${ELEMENTS[id].symbol}×${c}`)
+          .join(' ');
+        onNotify(
+          `${res.cleanedDust ? '🧹ホコリ掃除完了！ ' : ''}ミッション達成！ ${summary} (+${res.xpGained}XP)`
+        );
+      },
+      {
+        kind: 'mission',
+        title: `📖 ミッション「${missionTitle}」`,
+        detail: `基本報酬 ×${baseCount}（現在 ×${timeInfo.multiplier.toFixed(2)}倍）`,
+        payload: { missionId, baseCount, xpReward, timeMultiplier: timeInfo.multiplier },
+      }
+    );
   };
 
   const handleTestSubmit = (e: React.FormEvent) => {
@@ -190,19 +203,35 @@ export const LabTab: React.FC<LabTabProps> = ({
       return;
     }
     const score = Math.round(parsed);
-    onRequireParentAuth(`テスト「${subject} ${score}点」の登録`, () => {
-      const result = onSubmitTest(subject, score, timeInfo.multiplier);
-      setTestFeedback(result);
+    onRequireParentAuth(
+      `テスト「${subject} ${score}点」の登録`,
+      () => {
+        const result = onSubmitTest(subject, score, timeInfo.multiplier);
+        setTestFeedback(result);
 
-      if (result.tier === 'perfect') {
-        confetti({
-          particleCount: 140,
-          spread: 110,
-          origin: { y: 0.6 },
-          colors: ['#facc15', '#f472b6', '#22d3ee', '#4ade80', '#ffffff'],
-        });
+        if (result.tier === 'perfect') {
+          confetti({
+            particleCount: 140,
+            spread: 110,
+            origin: { y: 0.6 },
+            colors: ['#facc15', '#f472b6', '#22d3ee', '#4ade80', '#ffffff'],
+          });
+        }
+      },
+      {
+        kind: 'test',
+        title: `🎓 テスト結果：${subject} ${score}点`,
+        detail:
+          score === 100
+            ? '100点満点！超レア元素ごほうび対象'
+            : score >= 90
+            ? '90点以上！中級レア元素対象'
+            : score >= 80
+            ? '80点以上！基本元素セット対象'
+            : '80点未満（記録のみ）',
+        payload: { subject, score, timeMultiplier: timeInfo.multiplier },
       }
-    });
+    );
   };
 
   const elAObj = slotA ? ELEMENTS[slotA] : null;

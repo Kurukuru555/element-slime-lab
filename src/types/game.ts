@@ -174,4 +174,6 @@ export interface GameState {
   soundMuted: boolean;
   parentPin: string;
   parentPinChanged: boolean;
+  familyId: string;
+  claimedRemoteIds: string[];
 }

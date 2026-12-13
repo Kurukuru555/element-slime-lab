@@ -3,6 +3,7 @@ import confetti from 'canvas-confetti';
 import { Gamepad2, Play, Pause, RotateCcw, Settings2, Lock, Unlock, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { ElementId, ScreenTimerState } from '../types/game';
 import { ELEMENTS } from '../data/elements';
+import { RemoteAuthPayload } from './StudyTimerCard';
 import { sound } from '../utils/sound';
 
 interface ScreenTimerCardProps {
@@ -10,7 +11,11 @@ interface ScreenTimerCardProps {
   timeMultiplier: number;
   isSleep: boolean;
   isParentUnlocked: boolean;
-  onRequireParentAuth: (label: string, action: () => void) => void;
+  onRequireParentAuth: (
+    label: string,
+    action: () => void,
+    remote?: RemoteAuthPayload
+  ) => void;
   onStart: () => void;
   onPause: () => void;
   onReset: () => void;
@@ -113,24 +118,36 @@ export const ScreenTimerCard: React.FC<ScreenTimerCardProps> = ({
       ? `ゲーム・テレビを時間内に終了（残り${mm}分${ss}秒）`
       : `ゲーム・テレビ終了（${mm}分${ss}秒オーバー）`;
 
-    onRequireParentAuth(label, () => {
-      const res = onFinish(inTime, timeMultiplier);
-      if (res.success) {
-        const elSummary = (Object.entries(res.gained) as [ElementId, number][])
-          .map(([id, c]) => `${ELEMENTS[id].symbol}×${c}`)
-          .join(' ');
-        confetti({
-          particleCount: 80,
-          spread: 75,
-          origin: { y: 0.6 },
-        });
-        onNotify(
-          `${res.cleanedDust ? '🧹ホコリ掃除完了！ ' : ''}🎮 約束まもれたね！ +${res.xpGained}XP ＆ ${elSummary}`
-        );
-      } else {
-        onNotify('⏰ 時間オーバーでアイテムなし！次は時間内に「おわった！」を押そう！');
+    onRequireParentAuth(
+      label,
+      () => {
+        const res = onFinish(inTime, timeMultiplier);
+        if (res.success) {
+          const elSummary = (Object.entries(res.gained) as [ElementId, number][])
+            .map(([id, c]) => `${ELEMENTS[id].symbol}×${c}`)
+            .join(' ');
+          confetti({
+            particleCount: 80,
+            spread: 75,
+            origin: { y: 0.6 },
+          });
+          onNotify(
+            `${res.cleanedDust ? '🧹ホコリ掃除完了！ ' : ''}🎮 約束まもれたね！ +${res.xpGained}XP ＆ ${elSummary}`
+          );
+        } else {
+          onNotify('⏰ 時間オーバーでアイテムなし！次は時間内に「おわった！」を押そう！');
+        }
+      },
+      {
+        kind: 'screen',
+        title: inTime ? '🎮 ゲーム・テレビを時間内に終了！' : '🎮 ゲーム・テレビ終了（時間オーバー）',
+        detail: inTime
+          ? `制限${timer.limitMinutes}分のうち 残り${mm}分${ss}秒で終了`
+          : `制限${timer.limitMinutes}分から ${mm}分${ss}秒オーバー`,
+        payload: { inTime, timeMultiplier },
+        onSent: () => onReset(),
       }
-    });
+    );
   };
 
   return (
