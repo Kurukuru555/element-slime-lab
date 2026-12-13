@@ -1,6 +1,6 @@
 import { ElementId, FacilityId, InventoryItem, LabRank, RecipeItem, SeasonBonus } from '../types/game';
 import { BASIC_ELEMENTS, INTERMEDIATE_ELEMENTS, RARE_ELEMENTS } from '../data/elements';
-import { LAB_RANKS, SEASON_BONUSES } from '../data/labData';
+import { LAB_RANKS, MAX_LAB_LEVEL, SEASON_BONUSES, getMinXpForLevel } from '../data/labData';
 import { RECIPES } from '../data/recipes';
 
 export interface TimeMultiplierInfo {
@@ -171,21 +171,52 @@ export function getLabRank(xp: number): {
   next: LabRank | null;
   progressPercent: number;
 } {
-  let current = LAB_RANKS[0];
-  let next: LabRank | null = LAB_RANKS[1] ?? null;
-
-  for (let i = 0; i < LAB_RANKS.length; i++) {
-    if (xp >= LAB_RANKS[i].minXp) {
-      current = LAB_RANKS[i];
-      next = LAB_RANKS[i + 1] ?? null;
+  let level = 1;
+  for (let lv = 2; lv <= MAX_LAB_LEVEL; lv++) {
+    if (xp >= getMinXpForLevel(lv)) {
+      level = lv;
+    } else {
+      break;
     }
   }
 
-  if (!next) {
+  let titleEntry = LAB_RANKS[0];
+  for (const r of LAB_RANKS) {
+    if (level >= r.level) {
+      titleEntry = r;
+    }
+  }
+
+  const current: LabRank = {
+    level,
+    title: titleEntry.title,
+    minXp: getMinXpForLevel(level),
+    badge: titleEntry.badge,
+  };
+
+  if (level >= MAX_LAB_LEVEL) {
     return { current, next: null, progressPercent: 100 };
   }
 
-  const span = next.minXp - current.minXp;
+  const nextLevel = level + 1;
+  let nextTitleEntry = titleEntry;
+  for (const r of LAB_RANKS) {
+    if (nextLevel >= r.level) {
+      nextTitleEntry = r;
+    }
+  }
+
+  const next: LabRank = {
+    level: nextLevel,
+    title:
+      nextTitleEntry.level === nextLevel
+        ? `Lv.${nextLevel} ${nextTitleEntry.title}`
+        : `Lv.${nextLevel}`,
+    minXp: getMinXpForLevel(nextLevel),
+    badge: nextTitleEntry.badge,
+  };
+
+  const span = Math.max(1, next.minXp - current.minXp);
   const gained = xp - current.minXp;
   const progressPercent = Math.min(100, Math.max(0, Math.round((gained / span) * 100)));
   return { current, next, progressPercent };

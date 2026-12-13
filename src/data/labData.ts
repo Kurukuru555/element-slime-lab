@@ -133,17 +133,27 @@ export const SEASON_BONUSES: SeasonBonus[] = [
   { month: 12, title: 'キラキラ結晶月間',     emoji: '🎄', description: '銀(Ag)・金(Au)・炭素(C)系が1.2倍！',      boostedElements: ['Ag', 'Au', 'C'], multiplier: 1.2 },
 ];
 
+export const MAX_LAB_LEVEL = 99;
+
+export function getMinXpForLevel(level: number): number {
+  const lv = Math.max(1, Math.min(MAX_LAB_LEVEL, level));
+  if (lv <= 1) return 0;
+  const n = lv - 1;
+  return Math.round(25 * n * n + 95 * n);
+}
+
 export const LAB_RANKS: LabRank[] = [
-  { level: 1,  title: '見習いスライム研究員', minXp: 0,     badge: '🧪' },
-  { level: 2,  title: 'ビーカー使いの小学生', minXp: 250,   badge: '🫧' },
-  { level: 3,  title: '元素マスター候補生',   minXp: 700,   badge: '⚗️' },
-  { level: 4,  title: 'サイバー理科室リーダー', minXp: 1500, badge: '⚡' },
-  { level: 5,  title: '合金メカ開発エンジニア', minXp: 2800, badge: '🤖' },
-  { level: 6,  title: '同位体ハンター博士',   minXp: 4800,  badge: '✨' },
-  { level: 7,  title: '超高圧クリスタル賢者', minXp: 7800,  badge: '💎' },
-  { level: 8,  title: 'ノーベル級ジュニア教授', minXp: 12000, badge: '🏅' },
-  { level: 9,  title: '銀河ステーション所長', minXp: 18000, badge: '🛰️' },
-  { level: 10, title: '宇宙一の科学王',       minXp: 26000, badge: '👑' },
+  { level: 1,  title: '見習いスライム研究員',   minXp: getMinXpForLevel(1),  badge: '🧪' },
+  { level: 10, title: 'ビーカー使いの小学生',   minXp: getMinXpForLevel(10), badge: '🫧' },
+  { level: 20, title: '元素マスター候補生',     minXp: getMinXpForLevel(20), badge: '⚗️' },
+  { level: 30, title: 'サイバー理科室リーダー', minXp: getMinXpForLevel(30), badge: '⚡' },
+  { level: 40, title: '合金メカ開発エンジニア', minXp: getMinXpForLevel(40), badge: '🤖' },
+  { level: 50, title: '同位体ハンター博士',     minXp: getMinXpForLevel(50), badge: '✨' },
+  { level: 60, title: '超高圧クリスタル賢者',   minXp: getMinXpForLevel(60), badge: '💎' },
+  { level: 70, title: 'ノーベル級ジュニア教授', minXp: getMinXpForLevel(70), badge: '🏅' },
+  { level: 80, title: '銀河ステーション所長',   minXp: getMinXpForLevel(80), badge: '🛰️' },
+  { level: 90, title: '銀河系・超元素マエストロ', minXp: getMinXpForLevel(90), badge: '🌌' },
+  { level: 99, title: '宇宙一の科学王',         minXp: getMinXpForLevel(99), badge: '👑' },
 ];
 
 const totalUniqueRecipes = RECIPES.length;

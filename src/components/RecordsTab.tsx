@@ -32,7 +32,7 @@ export const RecordsTab: React.FC<RecordsTabProps> = ({
             </div>
             <div>
               <div className="text-xs font-bold text-cyan-300">
-                研究所ランク Lv.{rank.current.level} / 10
+                研究所ランク Lv.{rank.current.level} / 99
               </div>
               <h2 className="text-lg font-black text-white">{rank.current.title}</h2>
               <div className="text-[11px] text-slate-300 mt-0.5 tabular-nums">

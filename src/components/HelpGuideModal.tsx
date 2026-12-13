@@ -190,7 +190,7 @@ const PAGES = [
         <div className="p-3 rounded-2xl bg-amber-500/15 border border-amber-400/45 text-center">
           <div className="text-lg">🧪 ➡️ 🤖 ➡️ 💎 ➡️ 👑</div>
           <div className="font-black text-amber-200 mt-0.5">
-            経験値をためて Lv.10「宇宙一の科学王」をめざせ！
+            経験値をためて Lv.99「宇宙一の科学王」をめざせ！
           </div>
         </div>
       </div>
