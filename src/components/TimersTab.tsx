@@ -30,7 +30,7 @@ interface TimersTabProps {
   };
   onStartScreen: () => void;
   onPauseScreen: () => void;
-  onResetScreen: () => void;
+  onResetScreen: (resetDetail?: string) => void;
   onExtendScreen: (minutes: number) => void;
   onSetScreenMinutes: (minutes: number) => void;
   onFinishScreen: (

@@ -790,7 +790,16 @@ export default function App() {
                 }
               }}
               onPauseScreen={pauseScreenTimer}
-              onResetScreen={resetScreenTimer}
+              onResetScreen={(resetDetail) => {
+                resetScreenTimer();
+                if (resetDetail) {
+                  notifyParentEvent(
+                    state.familyId,
+                    `🔄 ${childName}がゲーム・テレビタイマーをリセット`,
+                    resetDetail
+                  );
+                }
+              }}
               onExtendScreen={(minutes) => {
                 extendScreenTimer(minutes);
                 notifyParentEvent(

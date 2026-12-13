@@ -55,6 +55,7 @@ export const StudyTimerCard: React.FC<StudyTimerCardProps> = ({
   onNotify,
 }) => {
   const [now, setNow] = useState(Date.now());
+  const [confirmStartOpen, setConfirmStartOpen] = useState(false);
 
   useEffect(() => {
     if (!timer.isRunning) return;
@@ -143,7 +144,10 @@ export const StudyTimerCard: React.FC<StudyTimerCardProps> = ({
       {/* モード切替 */}
       <div className="grid grid-cols-2 gap-1.5 mb-3">
         <button
-          onClick={() => onSwitchMode('homework')}
+          onClick={() => {
+            setConfirmStartOpen(false);
+            onSwitchMode('homework');
+          }}
           className={`py-2 px-2.5 rounded-2xl border text-xs font-black transition active:scale-95 ${
             !isBoost
               ? 'bg-cyan-400 text-slate-950 border-cyan-300 shadow'
@@ -153,7 +157,10 @@ export const StudyTimerCard: React.FC<StudyTimerCardProps> = ({
           📝 学校の宿題 (1.0x)
         </button>
         <button
-          onClick={() => onSwitchMode('extra')}
+          onClick={() => {
+            setConfirmStartOpen(false);
+            onSwitchMode('extra');
+          }}
           className={`py-2 px-2.5 rounded-2xl border text-xs font-black transition active:scale-95 flex items-center justify-center gap-1 ${
             isBoost
               ? 'bg-gradient-to-r from-orange-400 to-fuchsia-400 text-slate-950 border-orange-300 shadow'
@@ -194,6 +201,50 @@ export const StudyTimerCard: React.FC<StudyTimerCardProps> = ({
         )}
       </div>
 
+      {/* スタート前のモード確認パネル（選択ミス防止） */}
+      {confirmStartOpen && !timer.isRunning && (
+        <div
+          className={`mt-3 p-3 rounded-2xl border-2 text-center space-y-2.5 ${
+            isBoost
+              ? 'bg-fuchsia-950/70 border-orange-400/80'
+              : 'bg-cyan-950/70 border-cyan-400/80'
+          }`}
+        >
+          <div className="text-xs font-black text-white">
+            {isBoost
+              ? '🚀 「宿題以外」をスタートします。よろしいですか？'
+              : '📝 「学校の宿題」をスタートします。よろしいですか？'}
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmStartOpen(false);
+                setNow(Date.now());
+                onStart();
+              }}
+              className={`py-2 rounded-xl font-black text-xs text-slate-950 active:scale-95 transition ${
+                isBoost
+                  ? 'bg-gradient-to-r from-orange-400 to-fuchsia-400'
+                  : 'bg-gradient-to-r from-cyan-400 to-emerald-400'
+              }`}
+            >
+              はい（スタート！）
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                sound.playTap();
+                setConfirmStartOpen(false);
+              }}
+              className="py-2 rounded-xl bg-slate-800 border border-slate-600 text-slate-200 font-black text-xs active:scale-95 transition"
+            >
+              いいえ
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* 操作ボタン */}
       <div className="mt-3 flex items-center gap-2">
         {!timer.isRunning ? (
@@ -202,6 +253,11 @@ export const StudyTimerCard: React.FC<StudyTimerCardProps> = ({
               if (isSleep) {
                 sound.playError();
                 onNotify('おやすみタイム中だよ！明日の朝からタイマーを使おう');
+                return;
+              }
+              if (elapsedSec === 0) {
+                sound.playTap();
+                setConfirmStartOpen(true);
                 return;
               }
               setNow(Date.now());

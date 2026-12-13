@@ -18,7 +18,7 @@ interface ScreenTimerCardProps {
   ) => void;
   onStart: () => void;
   onPause: () => void;
-  onReset: () => void;
+  onReset: (resetDetail?: string) => void;
   onExtend: (minutes: number) => void;
   onSetMinutes: (minutes: number) => void;
   onFinish: (
@@ -340,10 +340,14 @@ export const ScreenTimerCard: React.FC<ScreenTimerCardProps> = ({
         {hasStarted && (
           <button
             onClick={() => {
-              onRequireParentAuth('ゲーム・テレビタイマーをリセット', () => {
-                onReset();
-                onNotify('タイマーをリセットしたよ');
-              });
+              if (!window.confirm('ゲーム・テレビタイマーをリセットしますか？（おうちの人に通知されます）')) {
+                return;
+              }
+              const stateText = isOvertime
+                ? `${mm}分${ss}秒オーバーの時点でリセット`
+                : `残り${mm}分${ss}秒の時点でリセット`;
+              onReset(stateText);
+              onNotify('🔄 タイマーをリセットしたよ（おうちの人に通知しました）');
             }}
             aria-label="タイマーをリセット"
             className="w-10 h-10 rounded-2xl bg-slate-900 border border-slate-700 flex items-center justify-center text-slate-400 hover:text-white active:scale-95 transition shrink-0"
