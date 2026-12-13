@@ -382,10 +382,18 @@ export const ElementQuizModal: React.FC<ElementQuizModalProps> = ({
                   <div>
                     <div className="text-sm leading-tight">{choice.name}</div>
                     <div className="text-[10px] font-normal opacity-75">{choice.reading}</div>
+                    <div className="text-[10px] font-mono text-cyan-300/85 mt-0.5">
+                      No.{choice.atomicNumber}
+                    </div>
                   </div>
                 )}
                 {quiz.qType === 'nameToSymbol' && (
-                  <div className="text-xl font-mono">{choice.symbol}</div>
+                  <div>
+                    <div className="text-xl font-mono leading-tight">{choice.symbol}</div>
+                    <div className="text-[10px] font-mono text-cyan-300/85 mt-0.5">
+                      No.{choice.atomicNumber}
+                    </div>
+                  </div>
                 )}
                 {quiz.qType === 'elementToNumber' && (
                   <div className="text-xl font-mono">No.{choice.atomicNumber}</div>
@@ -394,6 +402,11 @@ export const ElementQuizModal: React.FC<ElementQuizModalProps> = ({
                   <div>
                     <div className="text-base font-mono leading-tight">{choice.symbol}</div>
                     <div className="text-[11px] font-bold opacity-90">{choice.name}</div>
+                    {isAnswered && (
+                      <div className="text-[10px] font-mono text-fuchsia-300/90 mt-0.5">
+                        No.{choice.atomicNumber}
+                      </div>
+                    )}
                   </div>
                 )}
               </button>
