@@ -54,6 +54,7 @@ export const ScreenTimerCard: React.FC<ScreenTimerCardProps> = ({
   const [customMin, setCustomMin] = useState(String(timer.limitMinutes));
   const [showExtendPanel, setShowExtendPanel] = useState(false);
   const [extendMinutes, setExtendMinutes] = useState(5);
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const lastAlarmStepRef = useRef(-1);
 
   useEffect(() => {
@@ -340,14 +341,8 @@ export const ScreenTimerCard: React.FC<ScreenTimerCardProps> = ({
         {hasStarted && (
           <button
             onClick={() => {
-              if (!window.confirm('ゲーム・テレビタイマーをリセットしますか？（おうちの人に通知されます）')) {
-                return;
-              }
-              const stateText = isOvertime
-                ? `${mm}分${ss}秒オーバーの時点でリセット`
-                : `残り${mm}分${ss}秒の時点でリセット`;
-              onReset(stateText);
-              onNotify('🔄 タイマーをリセットしたよ（おうちの人に通知しました）');
+              sound.playTap();
+              setConfirmResetOpen(true);
             }}
             aria-label="タイマーをリセット"
             className="w-10 h-10 rounded-2xl bg-slate-900 border border-slate-700 flex items-center justify-center text-slate-400 hover:text-white active:scale-95 transition shrink-0"
@@ -356,6 +351,53 @@ export const ScreenTimerCard: React.FC<ScreenTimerCardProps> = ({
           </button>
         )}
       </div>
+
+      {/* アプリ内リセット確認ポップアップ */}
+      {confirmResetOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+          onClick={() => setConfirmResetOpen(false)}
+        >
+          <div
+            className="w-full max-w-xs rounded-3xl p-5 bg-gradient-to-b from-slate-900 to-slate-950 border-2 border-rose-400/70 shadow-2xl shadow-rose-500/20 text-center space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="text-3xl">🔄</div>
+            <h3 className="text-sm font-black text-white">
+              ゲーム・テレビタイマーをリセットしますか？
+            </h3>
+            <p className="text-[11px] text-amber-200/90 leading-relaxed">
+              リセットすると、おうちの人のスマホに通知が送られます。
+            </p>
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmResetOpen(false);
+                  const stateText = isOvertime
+                    ? `${mm}分${ss}秒オーバーの時点でリセット`
+                    : `残り${mm}分${ss}秒の時点でリセット`;
+                  onReset(stateText);
+                  onNotify('🔄 タイマーをリセットしたよ（おうちの人に通知しました）');
+                }}
+                className="py-2.5 rounded-2xl bg-gradient-to-r from-rose-500 to-orange-500 text-white font-black text-xs active:scale-95 transition shadow"
+              >
+                はい（リセット）
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playTap();
+                  setConfirmResetOpen(false);
+                }}
+                className="py-2.5 rounded-2xl bg-slate-800 border border-slate-600 text-slate-200 font-black text-xs active:scale-95 transition"
+              >
+                いいえ
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* キリのいいところで終わりにする（1回きり・最大30分スライダー） */}
       {hasStarted && !isSleep && (
