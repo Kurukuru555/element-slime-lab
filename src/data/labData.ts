@@ -83,6 +83,14 @@ export const DAILY_MISSIONS: MissionMaster[] = [
     xpReward: 35,
   },
   {
+    id: 'veggies',
+    title: '野菜を食べた',
+    emoji: '🥗',
+    description: 'モリモリ食べてパワーチャージ！',
+    baseCount: 2,
+    xpReward: 25,
+  },
+  {
     id: 'cleanup',
     title: 'かたづけ・お手伝い',
     emoji: '🧹',
