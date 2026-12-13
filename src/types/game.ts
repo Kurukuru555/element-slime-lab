@@ -136,6 +136,13 @@ export interface StudyTimerState {
   accumulatedSec: number;   // accumulated seconds before current run
 }
 
+export interface ScreenTimerState {
+  isRunning: boolean;
+  limitMinutes: number;     // default 30, parent-configurable
+  remainingSec: number;     // remaining seconds when paused/idle
+  startedAt: number | null; // epoch ms when current countdown started
+}
+
 export interface GameState {
   gold: number;
   totalGoldEarned: number;
@@ -160,6 +167,7 @@ export interface GameState {
     totalExtraStudyMinutes: number;
   };
   studyTimer: StudyTimerState;
+  screenTimer: ScreenTimerState;
   missionLogDate: string; // YYYY-MM-DD
   completedMissionsToday: string[];
   testHistory: TestRecord[];

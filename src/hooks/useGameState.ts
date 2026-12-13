@@ -74,6 +74,12 @@ export function createInitialState(): GameState {
       startedAt: null,
       accumulatedSec: 0,
     },
+    screenTimer: {
+      isRunning: false,
+      limitMinutes: 30,
+      remainingSec: 30 * 60,
+      startedAt: null,
+    },
     missionLogDate: getTodayKey(),
     completedMissionsToday: [],
     testHistory: [],
@@ -96,6 +102,7 @@ function loadState(): GameState {
       facilities: { ...base.facilities, ...(parsed.facilities ?? {}) },
       stats: { ...base.stats, ...(parsed.stats ?? {}) },
       studyTimer: { ...base.studyTimer, ...(parsed.studyTimer ?? {}) },
+      screenTimer: { ...base.screenTimer, ...(parsed.screenTimer ?? {}) },
     };
 
     // Reset daily missions if date changed
@@ -281,6 +288,118 @@ export function useGameState() {
       return { minutes, xpGained, gained, isBoost, cleanedDust: wasDusty };
     },
     [state.studyTimer.mode, state.facilities.synthesizer, state.isDusty]
+  );
+
+  const startScreenTimer = useCallback(() => {
+    setState((prev) => {
+      if (prev.screenTimer.isRunning) return prev;
+      return {
+        ...prev,
+        screenTimer: {
+          ...prev.screenTimer,
+          isRunning: true,
+          startedAt: Date.now(),
+        },
+      };
+    });
+    sound.playSelectElement();
+  }, []);
+
+  const pauseScreenTimer = useCallback(() => {
+    setState((prev) => {
+      if (!prev.screenTimer.isRunning || !prev.screenTimer.startedAt) return prev;
+      const elapsed = Math.floor((Date.now() - prev.screenTimer.startedAt) / 1000);
+      return {
+        ...prev,
+        screenTimer: {
+          ...prev.screenTimer,
+          isRunning: false,
+          startedAt: null,
+          remainingSec: prev.screenTimer.remainingSec - elapsed,
+        },
+      };
+    });
+    sound.playTap();
+  }, []);
+
+  const resetScreenTimer = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      screenTimer: {
+        isRunning: false,
+        limitMinutes: prev.screenTimer.limitMinutes,
+        remainingSec: prev.screenTimer.limitMinutes * 60,
+        startedAt: null,
+      },
+    }));
+    sound.playTap();
+  }, []);
+
+  const setScreenTimerMinutes = useCallback((minutes: number) => {
+    const safeMin = Math.min(180, Math.max(5, Math.round(minutes)));
+    setState((prev) => ({
+      ...prev,
+      screenTimer: {
+        isRunning: false,
+        limitMinutes: safeMin,
+        remainingSec: safeMin * 60,
+        startedAt: null,
+      },
+    }));
+    sound.playUpgrade();
+  }, []);
+
+  const finishScreenTimer = useCallback(
+    (inTime: boolean, timeMultiplier: number) => {
+      if (!inTime) {
+        setState((prev) => ({
+          ...prev,
+          screenTimer: {
+            isRunning: false,
+            limitMinutes: prev.screenTimer.limitMinutes,
+            remainingSec: prev.screenTimer.limitMinutes * 60,
+            startedAt: null,
+          },
+        }));
+        sound.playError();
+        return { success: false, xpGained: 0, gained: {} as Partial<Record<ElementId, number>>, cleanedDust: false };
+      }
+
+      const gained = rollMissionElements(3, state.facilities.synthesizer, timeMultiplier);
+      const xpGained = Math.max(10, Math.round(40 * Math.max(1, timeMultiplier)));
+      const wasDusty = state.isDusty;
+
+      setState((prev) => {
+        const nextElements = { ...prev.elements };
+        const nextDiscovered = new Set(prev.discoveredElements);
+        (Object.entries(gained) as [ElementId, number][]).forEach(([id, count]) => {
+          nextElements[id] = (nextElements[id] ?? 0) + count;
+          nextDiscovered.add(id);
+        });
+
+        return {
+          ...prev,
+          elements: nextElements,
+          discoveredElements: Array.from(nextDiscovered),
+          xp: prev.xp + xpGained,
+          isDusty: false,
+          screenTimer: {
+            isRunning: false,
+            limitMinutes: prev.screenTimer.limitMinutes,
+            remainingSec: prev.screenTimer.limitMinutes * 60,
+            startedAt: null,
+          },
+          stats: {
+            ...prev.stats,
+            totalMissions: prev.stats.totalMissions + 1,
+          },
+        };
+      });
+
+      sound.playSynthesisSuccess();
+      return { success: true, xpGained, gained, cleanedDust: wasDusty };
+    },
+    [state.facilities.synthesizer, state.isDusty]
   );
 
   const completeMission = useCallback(
@@ -682,6 +801,11 @@ export function useGameState() {
     switchStudyMode,
     resetStudyTimer,
     finishStudyTimer,
+    startScreenTimer,
+    pauseScreenTimer,
+    resetScreenTimer,
+    setScreenTimerMinutes,
+    finishScreenTimer,
     completeMission,
     submitTestScore,
     synthesize,

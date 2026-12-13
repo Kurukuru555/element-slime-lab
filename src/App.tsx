@@ -25,6 +25,11 @@ export default function App() {
     switchStudyMode,
     resetStudyTimer,
     finishStudyTimer,
+    startScreenTimer,
+    pauseScreenTimer,
+    resetScreenTimer,
+    setScreenTimerMinutes,
+    finishScreenTimer,
     completeMission,
     submitTestScore,
     synthesize,
@@ -168,6 +173,11 @@ export default function App() {
               onSwitchStudyMode={switchStudyMode}
               onResetStudy={resetStudyTimer}
               onFinishStudy={finishStudyTimer}
+              onStartScreen={startScreenTimer}
+              onPauseScreen={pauseScreenTimer}
+              onResetScreen={resetScreenTimer}
+              onSetScreenMinutes={setScreenTimerMinutes}
+              onFinishScreen={finishScreenTimer}
               onCompleteMission={completeMission}
               onSubmitTest={submitTestScore}
               onSynthesize={synthesize}

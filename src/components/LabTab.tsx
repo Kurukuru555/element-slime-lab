@@ -7,6 +7,7 @@ import { DAILY_MISSIONS, TEST_SUBJECTS } from '../data/labData';
 import { TimeMultiplierInfo, TestRewardResult } from '../utils/gameLogic';
 import { SynthesisOutcome } from '../hooks/useGameState';
 import { StudyTimerCard } from './StudyTimerCard';
+import { ScreenTimerCard } from './ScreenTimerCard';
 import { sound } from '../utils/sound';
 
 interface LabTabProps {
@@ -26,6 +27,19 @@ interface LabTabProps {
     xpGained: number;
     gained: Partial<Record<ElementId, number>>;
     isBoost: boolean;
+    cleanedDust: boolean;
+  };
+  onStartScreen: () => void;
+  onPauseScreen: () => void;
+  onResetScreen: () => void;
+  onSetScreenMinutes: (minutes: number) => void;
+  onFinishScreen: (
+    inTime: boolean,
+    timeMultiplier: number
+  ) => {
+    success: boolean;
+    xpGained: number;
+    gained: Partial<Record<ElementId, number>>;
     cleanedDust: boolean;
   };
   onCompleteMission: (
@@ -50,6 +64,11 @@ export const LabTab: React.FC<LabTabProps> = ({
   onSwitchStudyMode,
   onResetStudy,
   onFinishStudy,
+  onStartScreen,
+  onPauseScreen,
+  onResetScreen,
+  onSetScreenMinutes,
+  onFinishScreen,
   onCompleteMission,
   onSubmitTest,
   onSynthesize,
@@ -432,6 +451,21 @@ export const LabTab: React.FC<LabTabProps> = ({
         onSwitchMode={onSwitchStudyMode}
         onReset={onResetStudy}
         onFinish={onFinishStudy}
+        onNotify={onNotify}
+      />
+
+      {/* ゲーム・テレビ制限時間タイマー */}
+      <ScreenTimerCard
+        timer={state.screenTimer}
+        timeMultiplier={timeInfo.multiplier}
+        isSleep={isSleep}
+        isParentUnlocked={isParentUnlocked}
+        onRequireParentAuth={onRequireParentAuth}
+        onStart={onStartScreen}
+        onPause={onPauseScreen}
+        onReset={onResetScreen}
+        onSetMinutes={onSetScreenMinutes}
+        onFinish={onFinishScreen}
         onNotify={onNotify}
       />
 

@@ -67,14 +67,6 @@ export function getFacilityUpgradeCost(facility: FacilityMaster, currentLevel: n
 
 export const DAILY_MISSIONS: MissionMaster[] = [
   {
-    id: 'screen_time',
-    title: 'ゲーム・テレビを時間内に終了',
-    emoji: '🎮',
-    description: '約束の制限時間内にピタッと終わらせた！',
-    baseCount: 3,
-    xpReward: 40,
-  },
-  {
     id: 'reading',
     title: '音読（おんどく）',
     emoji: '📖',
