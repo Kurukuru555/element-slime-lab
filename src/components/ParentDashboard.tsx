@@ -32,6 +32,9 @@ interface ParentDashboardProps {
   onBackToApp?: () => void;
 }
 
+const SAVED_PIN_KEY = 'slime_lab_parent_saved_pin';
+const SAVED_FAMILY_KEY = 'slime_lab_parent_saved_family';
+
 export const ParentDashboard: React.FC<ParentDashboardProps> = ({
   initialFamilyId,
   localPin,
@@ -40,8 +43,14 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
   onSyncLocalPin,
   onBackToApp,
 }) => {
-  const [familyId, setFamilyId] = useState(initialFamilyId);
+  const [familyId, setFamilyId] = useState(
+    () => localStorage.getItem(SAVED_FAMILY_KEY) || initialFamilyId
+  );
   const [pinInput, setPinInput] = useState('');
+  const [rememberLogin, setRememberLogin] = useState(true);
+  const [autoLoggingIn, setAutoLoggingIn] = useState(
+    () => Boolean(localStorage.getItem(SAVED_PIN_KEY))
+  );
   const [verifiedPin, setVerifiedPin] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
 
@@ -93,6 +102,35 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
     }
   }, [familyId]);
 
+  // Auto-login on parent's own smartphone if saved PIN exists
+  useEffect(() => {
+    const savedPin = localStorage.getItem(SAVED_PIN_KEY);
+    const savedFam = localStorage.getItem(SAVED_FAMILY_KEY) || initialFamilyId;
+    if (!savedPin || !savedFam) {
+      setAutoLoggingIn(false);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      const res = await verifyRemotePin(savedFam, savedPin, localPin);
+      if (cancelled) return;
+      if (res.ok && res.family) {
+        setFamilyId(savedFam);
+        setVerifiedPin(savedPin);
+        setFamilyData(res.family);
+        setParentTopic(res.family.parentNtfyTopic);
+        setChildTopic(res.family.childNtfyTopic);
+        setScreenMin(String(res.family.screenLimitMinutes));
+      } else {
+        localStorage.removeItem(SAVED_PIN_KEY);
+      }
+      setAutoLoggingIn(false);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [initialFamilyId, localPin]);
+
   useEffect(() => {
     if (!verifiedPin) return;
     loadData();
@@ -118,12 +156,10 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
       setParentTopic(res.family.parentNtfyTopic);
       setChildTopic(res.family.childNtfyTopic);
       setScreenMin(String(res.family.screenLimitMinutes));
-      return;
-    }
-
-    // Fallback when API isn't deployed (e.g. GitHub Pages)
-    if (res.error === '通信に失敗しました' && pinInput === localPin) {
-      setAuthError('※Netlifyにデプロイすると親スマホからのリアルタイム承認が有効になります');
+      if (rememberLogin) {
+        localStorage.setItem(SAVED_PIN_KEY, pinInput);
+        localStorage.setItem(SAVED_FAMILY_KEY, cleanFamily);
+      }
       return;
     }
 
@@ -183,6 +219,9 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
         setVerifiedPin(trimmedNewPin);
         setNewPin('');
         onSyncLocalPin?.(trimmedNewPin);
+        if (localStorage.getItem(SAVED_PIN_KEY)) {
+          localStorage.setItem(SAVED_PIN_KEY, trimmedNewPin);
+        }
       }
       sound.playUpgrade();
       setStatusMsg('💾 おや設定を保存しました！子どものスマホにも自動反映されます');
@@ -237,17 +276,36 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
             </div>
           </div>
           {onBackToApp && (
-            <button
-              onClick={onBackToApp}
-              className="px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200 flex items-center gap-1"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              戻る
-            </button>
+            <div className="flex items-center gap-1.5">
+              {verifiedPin && (
+                <button
+                  onClick={() => {
+                    localStorage.removeItem(SAVED_PIN_KEY);
+                    setVerifiedPin(null);
+                    setPinInput('');
+                  }}
+                  className="px-2.5 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-[11px] font-bold text-slate-300"
+                >
+                  ロック
+                </button>
+              )}
+              <button
+                onClick={onBackToApp}
+                className="px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200 flex items-center gap-1"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                戻る
+              </button>
+            </div>
           )}
         </header>
 
         {!verifiedPin ? (
+          autoLoggingIn ? (
+            <div className="rounded-3xl p-8 bg-slate-900/95 border border-slate-700 text-center text-xs text-cyan-200 font-bold shadow-xl">
+              🔄 おや画面を自動でひらいています…
+            </div>
+          ) : (
           /* ログイン画面 */
           <form
             onSubmit={handleLogin}
@@ -279,6 +337,16 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
               />
             </div>
 
+            <label className="px-3 py-2.5 rounded-xl bg-slate-950/80 border border-slate-800 flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={rememberLogin}
+                onChange={(e) => setRememberLogin(e.target.checked)}
+                className="accent-amber-400 w-4 h-4"
+              />
+              <span>次回からこのスマホはパスコードなしで自動ログインする（親のスマホ用）</span>
+            </label>
+
             {authError && (
               <p className="text-xs font-bold text-rose-400 text-center">{authError}</p>
             )}
@@ -290,6 +358,7 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
               おや承認画面をひらく
             </button>
           </form>
+          )
         ) : (
           <>
             {statusMsg && (
