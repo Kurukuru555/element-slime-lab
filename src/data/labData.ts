@@ -139,7 +139,8 @@ export function getMinXpForLevel(level: number): number {
   const lv = Math.max(1, Math.min(MAX_LAB_LEVEL, level));
   if (lv <= 1) return 0;
   const n = lv - 1;
-  return Math.round(25 * n * n + 95 * n);
+  // 毎日コツコツ約400XP × 約1年(320日) ≈ 138,000XP で Lv.99 に到達するカーブ
+  return Math.round(13.5 * n * n + 85 * n);
 }
 
 export const LAB_RANKS: LabRank[] = [
