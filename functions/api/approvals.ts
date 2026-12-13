@@ -37,6 +37,7 @@ interface ApprovalRequest {
   decidedAt?: number;
   decidedBy?: string;
   parentComment?: string;
+  rewardSummary?: string;
   payload: Record<string, unknown>;
 }
 
@@ -344,10 +345,17 @@ export async function onRequest(context: {
   // 4. Child marks approved/rejected requests as claimed
   if (action === 'claim') {
     const ids = Array.isArray(body.requestIds) ? body.requestIds.map(String) : [];
+    const rewardSummaries =
+      body.rewardSummaries && typeof body.rewardSummaries === 'object'
+        ? (body.rewardSummaries as Record<string, unknown>)
+        : {};
     let changed = false;
     data.requests.forEach((r) => {
       if (ids.includes(r.id) && (r.status === 'approved' || r.status === 'rejected')) {
         r.decision = r.decision ?? (r.status === 'rejected' ? 'rejected' : 'approved');
+        if (typeof rewardSummaries[r.id] === 'string' && String(rewardSummaries[r.id]).trim()) {
+          r.rewardSummary = String(rewardSummaries[r.id]).trim().slice(0, 120);
+        }
         r.status = 'claimed';
         changed = true;
       }

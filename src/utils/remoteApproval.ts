@@ -14,6 +14,7 @@ export interface RemoteApprovalRequest {
   decidedAt?: number;
   decidedBy?: string;
   parentComment?: string;
+  rewardSummary?: string;
   payload: Record<string, unknown>;
 }
 
@@ -197,14 +198,20 @@ export async function decideRemoteApproval(params: {
 
 export async function claimRemoteApprovals(
   familyId: string,
-  requestIds: string[]
+  requestIds: string[],
+  rewardSummaries?: Record<string, string>
 ): Promise<boolean> {
   if (requestIds.length === 0) return true;
   try {
     const res = await fetch(API_PATH, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'claim', familyId, requestIds }),
+      body: JSON.stringify({
+        action: 'claim',
+        familyId,
+        requestIds,
+        rewardSummaries: rewardSummaries ?? {},
+      }),
     });
     return res.ok;
   } catch {

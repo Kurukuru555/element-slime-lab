@@ -4,7 +4,8 @@ import { FlaskConical, Store, BookOpen, Trophy, Clock } from 'lucide-react';
 import { useGameState, SynthesisOutcome } from './hooks/useGameState';
 import { getTimeMultiplierInfo } from './utils/gameLogic';
 import { ACHIEVEMENTS } from './data/labData';
-import { StudyMode, TestSubject } from './types/game';
+import { ELEMENTS } from './data/elements';
+import { ElementId, StudyMode, TestSubject } from './types/game';
 import { Header } from './components/Header';
 import { LabTab } from './components/LabTab';
 import { ShopTab } from './components/ShopTab';
@@ -16,6 +17,7 @@ import { ParentPinModal } from './components/ParentPinModal';
 import { ParentDashboard } from './components/ParentDashboard';
 import { HelpGuideModal } from './components/HelpGuideModal';
 import { ElementQuizModal } from './components/ElementQuizModal';
+import { ScarySlimeAlert, ScarySlimeModal } from './components/ScarySlimeModal';
 import { RemoteAuthPayload } from './components/StudyTimerCard';
 import {
   claimRemoteApprovals,
@@ -31,6 +33,50 @@ import {
 import { sound } from './utils/sound';
 
 type TabId = 'lab' | 'shop' | 'dex' | 'records';
+
+const SCREEN_GUARD_KEY = 'slime_lab_screen_guard_v1';
+const SCARY_SLIME_WARNING_LINE =
+  'スマホ見すぎのドパガキめ！この後1分ごとにゴールドを減らしていくぞ！';
+const SCARY_SLIME_PENALTY_LINES = [
+  'ギヒヒ…まだ見てるのか！ゴールドいただきだぜ！',
+  'ブルーライトを浴びすぎだ！お前のゴールドを吸い取ってやる！',
+  '画面から目を離さないと、どんどんスッカラカンにするぞ〜！',
+  'おおっと、また1分経過！研究費はワシのオヤツにしてやる！',
+  'ドパガキ発見！ゴールドをズルズル吸い込んでやるぜ！',
+  'スマホを閉じないと止まらないぞ！次は何G奪ってやろうか…',
+  '目が疲れてるぞ！ゴールドを守るなら今すぐ1分以上閉じろ！',
+  'フハハハ！せっかく貯めたゴールドがドロドロ溶けていくぞ〜！',
+  '一瞬閉じてもムダだぞ！1分以上休まないとワシは消えないぜ！',
+  'まだポチポチしてるのか！ワシの腹がゴールドでいっぱいだ！',
+  'そろそろ現実世界にもどる時間だぞ！ゴールド没収！',
+  'グヘヘ…お前の研究費、うまいなぁ！まだ続けるか？',
+];
+
+interface ScreenGuardData {
+  sessionStartAt: number;
+  lastSeenAt: number;
+  lastHiddenAt: number | null;
+  warned: boolean;
+  lastPenaltyMinute: number;
+}
+
+function formatRewardSummary(
+  elements: Partial<Record<ElementId, number>>,
+  goldGained: number,
+  xpGained: number
+): string {
+  const elPart = (Object.entries(elements) as [ElementId, number][])
+    .filter(([, c]) => c > 0)
+    .map(([id, c]) => `${ELEMENTS[id]?.symbol ?? id}×${c}`)
+    .join(' ');
+  const bonusParts: string[] = [];
+  if (goldGained > 0) bonusParts.push(`+${goldGained.toLocaleString()}G`);
+  if (xpGained > 0) bonusParts.push(`+${xpGained}XP`);
+  if (!elPart && bonusParts.length === 0) return 'アイテムなし';
+  return `${elPart}${elPart && bonusParts.length > 0 ? ' ' : ''}${
+    bonusParts.length > 0 ? `(${bonusParts.join(' / ')})` : ''
+  }`;
+}
 
 export default function App() {
   const {
@@ -60,6 +106,7 @@ export default function App() {
     buyElement,
     rollElementGacha,
     recordElementQuizResult,
+    deductGold,
     claimAchievement,
     debugRefillAllElements,
     debugAddGold,
@@ -89,6 +136,8 @@ export default function App() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [quizOpen, setQuizOpen] = useState(false);
   const [quizMode, setQuizMode] = useState<'popup' | 'dojo'>('popup');
+  const [scarySlimeAlert, setScarySlimeAlert] = useState<ScarySlimeAlert | null>(null);
+  const lastScaryLineIdxRef = useRef(-1);
   const [toast, setToast] = useState<string | null>(null);
   const [parentMessageCard, setParentMessageCard] = useState<{
     approved: boolean;
@@ -184,6 +233,7 @@ export default function App() {
     if (readyToProcess.length === 0) return;
 
     const processedIds: string[] = [];
+    const rewardSummaries: Record<string, string> = {};
     let approvedCount = 0;
     let lastApprovedTitle = '';
     let lastApprovedBy = 'おうちの人';
@@ -201,29 +251,37 @@ export default function App() {
         const p = req.payload ?? {};
 
         if (req.kind === 'mission') {
-          completeMission(
+          const res = completeMission(
             String(p.missionId ?? 'remote'),
             Number(p.baseCount ?? 2),
             Number(p.xpReward ?? 25),
             Number(p.timeMultiplier ?? 1)
           );
+          rewardSummaries[req.id] = formatRewardSummary(res.gained, res.goldGained, res.xpGained);
         } else if (req.kind === 'study') {
           if (p.mode === 'homework' || p.mode === 'extra') {
             switchStudyMode(p.mode as StudyMode);
           }
-          finishStudyTimer(Number(p.elapsedSec ?? 60), Number(p.timeMultiplier ?? 1));
+          const res = finishStudyTimer(Number(p.elapsedSec ?? 60), Number(p.timeMultiplier ?? 1));
+          rewardSummaries[req.id] = formatRewardSummary(res.gained, res.goldGained, res.xpGained);
         } else if (req.kind === 'screen') {
-          finishScreenTimer(
+          const res = finishScreenTimer(
             Boolean(p.inTime ?? true),
             Number(p.timeMultiplier ?? 1),
             Number(p.extraUsed ?? 0)
           );
+          rewardSummaries[req.id] = res.success
+            ? formatRewardSummary(res.gained, res.goldGained, res.xpGained)
+            : '時間オーバー（アイテムなし）';
         } else if (req.kind === 'test') {
-          submitTestScore(
+          const score = Number(p.score ?? 80);
+          const res = submitTestScore(
             (p.subject as TestSubject) ?? '算数',
-            Number(p.score ?? 80),
+            score,
             Number(p.timeMultiplier ?? 1)
           );
+          const testGold = score === 100 ? 2500 : score >= 90 ? 1000 : score >= 80 ? 500 : 0;
+          rewardSummaries[req.id] = formatRewardSummary(res.elements, testGold, res.xp);
         }
       } else if (req.status === 'rejected') {
         sound.playError();
@@ -243,7 +301,15 @@ export default function App() {
 
     if (processedIds.length > 0) {
       markRemoteClaimed(processedIds);
-      await claimRemoteApprovals(state.familyId, processedIds);
+      await claimRemoteApprovals(state.familyId, processedIds, rewardSummaries);
+      // ローカル表示にも獲得元素サマリーを即反映
+      setRemoteRequests((prev) =>
+        prev.map((r) =>
+          rewardSummaries[r.id]
+            ? { ...r, status: 'claimed', decision: 'approved', rewardSummary: rewardSummaries[r.id] }
+            : r
+        )
+      );
     }
 
     if (approvedCount > 0) {
@@ -305,6 +371,148 @@ export default function App() {
     const id = window.setInterval(() => setTick((t) => t + 1), 30000);
     return () => window.clearInterval(id);
   }, []);
+
+  // 省バッテリー型「スマホ見すぎ監視スライム」（3分連続で警告、以降1分ごとに10〜50G没収、1分以上の離脱でリセット）
+  useEffect(() => {
+    if (showParentDashboard) return;
+
+    const loadGuard = (): ScreenGuardData => {
+      const now = Date.now();
+      try {
+        const raw = localStorage.getItem(SCREEN_GUARD_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw) as Partial<ScreenGuardData>;
+          const lastActivity = parsed.lastHiddenAt ?? parsed.lastSeenAt ?? 0;
+          // 1分（60秒）以上アプリを閉じていればリセット！一瞬閉じただけなら継続！
+          if (parsed.sessionStartAt && now - lastActivity < 60_000) {
+            return {
+              sessionStartAt: parsed.sessionStartAt,
+              lastSeenAt: now,
+              lastHiddenAt: null,
+              warned: Boolean(parsed.warned),
+              lastPenaltyMinute: Number(parsed.lastPenaltyMinute ?? 3),
+            };
+          }
+        }
+      } catch {
+        // Ignore storage errors
+      }
+      return {
+        sessionStartAt: now,
+        lastSeenAt: now,
+        lastHiddenAt: null,
+        warned: false,
+        lastPenaltyMinute: 3,
+      };
+    };
+
+    const saveGuard = (g: ScreenGuardData) => {
+      try {
+        localStorage.setItem(SCREEN_GUARD_KEY, JSON.stringify(g));
+      } catch {
+        // Ignore storage errors
+      }
+    };
+
+    let guard = loadGuard();
+    saveGuard(guard);
+
+    const checkScreenTime = () => {
+      if (document.hidden) return;
+      // 勉強タイマー起動中は机に置いて勉強しているだけなので監視を一時スキップ
+      if (state.studyTimer.isRunning) {
+        guard.lastSeenAt = Date.now();
+        saveGuard(guard);
+        return;
+      }
+
+      const now = Date.now();
+      guard.lastSeenAt = now;
+      const elapsedMin = Math.floor((now - guard.sessionStartAt) / 60_000);
+
+      if (elapsedMin >= 3 && !guard.warned) {
+        guard.warned = true;
+        guard.lastPenaltyMinute = 3;
+        saveGuard(guard);
+        sound.playError();
+        setScarySlimeAlert({
+          isWarning: true,
+          penaltyGold: 0,
+          minutesOpen: elapsedMin,
+          message: SCARY_SLIME_WARNING_LINE,
+        });
+      } else if (elapsedMin >= 4 && elapsedMin > guard.lastPenaltyMinute) {
+        guard.lastPenaltyMinute = elapsedMin;
+        saveGuard(guard);
+
+        const stolen = 10 + Math.floor(Math.random() * 41); // 10〜50G
+        deductGold(stolen);
+        sound.playError();
+
+        // 前回と違うランダムセリフを選ぶ
+        let idx = Math.floor(Math.random() * SCARY_SLIME_PENALTY_LINES.length);
+        if (idx === lastScaryLineIdxRef.current) {
+          idx = (idx + 1) % SCARY_SLIME_PENALTY_LINES.length;
+        }
+        lastScaryLineIdxRef.current = idx;
+
+        setScarySlimeAlert({
+          isWarning: false,
+          penaltyGold: stolen,
+          minutesOpen: elapsedMin,
+          message: SCARY_SLIME_PENALTY_LINES[idx],
+        });
+      } else {
+        saveGuard(guard);
+      }
+    };
+
+    const handleVisibility = () => {
+      const now = Date.now();
+      if (document.hidden) {
+        guard.lastHiddenAt = now;
+        guard.lastSeenAt = now;
+        saveGuard(guard);
+      } else {
+        const lastAway = guard.lastHiddenAt ?? guard.lastSeenAt;
+        if (now - lastAway >= 60_000) {
+          // 1分以上離れていたのでセッションをリセット！
+          guard = {
+            sessionStartAt: now,
+            lastSeenAt: now,
+            lastHiddenAt: null,
+            warned: false,
+            lastPenaltyMinute: 3,
+          };
+          setScarySlimeAlert(null);
+        } else {
+          // 1分未満の一瞬離脱ではリセットしない！
+          guard.lastHiddenAt = null;
+          guard.lastSeenAt = now;
+        }
+        saveGuard(guard);
+        checkScreenTime();
+      }
+    };
+
+    const handlePageHide = () => {
+      const now = Date.now();
+      guard.lastHiddenAt = now;
+      guard.lastSeenAt = now;
+      saveGuard(guard);
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('pagehide', handlePageHide);
+    // 15秒ごとの低頻度チェック（画面OFF・バックグラウンド時は即スキップで省バッテリー）
+    const intervalId = window.setInterval(checkScreenTime, 15_000);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('pagehide', handlePageHide);
+      window.clearInterval(intervalId);
+    };
+  }, [showParentDashboard, state.studyTimer.isRunning, deductGold]);
 
   // Pop up a fun element quiz every ~3 minutes while playing (non-intrusive)
   useEffect(() => {
@@ -736,6 +944,15 @@ export default function App() {
             </div>
           </div>
         )}
+
+        {/* スマホ見すぎ監視スライムモーダル */}
+        <ScarySlimeModal
+          alert={scarySlimeAlert}
+          onClose={() => {
+            sound.playTap();
+            setScarySlimeAlert(null);
+          }}
+        />
 
         {/* おや暗証番号ロック＆リモート送信モーダル */}
         <ParentPinModal

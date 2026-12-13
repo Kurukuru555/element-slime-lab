@@ -225,6 +225,11 @@ export const RecordsTab: React.FC<RecordsTabProps> = ({
                       {r.decidedBy ? `（${r.decidedBy}）` : ''}
                     </span>
                   </div>
+                  {r.rewardSummary && !isRejected && (
+                    <div className="text-[11px] font-bold text-cyan-300/95">
+                      🎁 {r.rewardSummary}
+                    </div>
+                  )}
                   {r.parentComment && (
                     <div className="text-[11px] text-amber-200/90">
                       💬「{r.parentComment}」

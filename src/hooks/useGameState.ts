@@ -929,6 +929,15 @@ export function useGameState() {
     }));
   }, []);
 
+  const deductGold = useCallback((amount: number) => {
+    const safeAmount = Math.max(0, Math.round(amount));
+    if (safeAmount <= 0) return;
+    setState((prev) => ({
+      ...prev,
+      gold: Math.max(0, prev.gold - safeAmount),
+    }));
+  }, []);
+
   const claimAchievement = useCallback((achievementId: string): number => {
     const ach = ACHIEVEMENTS.find((a) => a.id === achievementId);
     if (!ach) return 0;
@@ -1029,6 +1038,7 @@ export function useGameState() {
     rollElementGacha,
     recordElementQuizResult,
     rewardQuizCorrect,
+    deductGold,
     claimAchievement,
     debugRefillAllElements,
     debugAddGold,
