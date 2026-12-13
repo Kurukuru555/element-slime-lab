@@ -19,6 +19,7 @@ interface ScreenTimerCardProps {
   onStart: () => void;
   onPause: () => void;
   onReset: () => void;
+  onExtendOneMin: () => void;
   onSetMinutes: (minutes: number) => void;
   onFinish: (
     inTime: boolean,
@@ -41,6 +42,7 @@ export const ScreenTimerCard: React.FC<ScreenTimerCardProps> = ({
   onStart,
   onPause,
   onReset,
+  onExtendOneMin,
   onSetMinutes,
   onFinish,
   onNotify,
@@ -119,9 +121,11 @@ export const ScreenTimerCard: React.FC<ScreenTimerCardProps> = ({
       return;
     }
     const inTime = !isOvertime;
+    const extraUsed = timer.extraMinutesUsed ?? 0;
+    const extraNote = extraUsed > 0 ? `（キリのいいとこ＋1分 ×${extraUsed}回）` : '';
     const label = inTime
-      ? `ゲーム・テレビを時間内に終了（残り${mm}分${ss}秒）`
-      : `ゲーム・テレビ終了（${mm}分${ss}秒オーバー）`;
+      ? `ゲーム・テレビを時間内に終了（残り${mm}分${ss}秒）${extraNote}`
+      : `ゲーム・テレビ終了（${mm}分${ss}秒オーバー）${extraNote}`;
 
     onRequireParentAuth(
       label,
@@ -147,8 +151,8 @@ export const ScreenTimerCard: React.FC<ScreenTimerCardProps> = ({
         kind: 'screen',
         title: inTime ? '🎮 ゲーム・テレビを時間内に終了！' : '🎮 ゲーム・テレビ終了（時間オーバー）',
         detail: inTime
-          ? `制限${timer.limitMinutes}分のうち 残り${mm}分${ss}秒で終了`
-          : `制限${timer.limitMinutes}分から ${mm}分${ss}秒オーバー`,
+          ? `制限${timer.limitMinutes}分のうち 残り${mm}分${ss}秒で終了${extraNote}`
+          : `制限${timer.limitMinutes}分から ${mm}分${ss}秒オーバー${extraNote}`,
         payload: { inTime, timeMultiplier },
         onSent: () => onReset(),
       }
@@ -333,6 +337,25 @@ export const ScreenTimerCard: React.FC<ScreenTimerCardProps> = ({
           </button>
         )}
       </div>
+
+      {/* キリのいいところで終わりにする（＋1分延長）ボタン */}
+      {hasStarted && !isSleep && (
+        <button
+          onClick={() => {
+            onExtendOneMin();
+            const nextCount = (timer.extraMinutesUsed ?? 0) + 1;
+            onNotify(`⏳ ＋1分追加したよ！（${nextCount}回目）キリのいいところで終わろう！`);
+          }}
+          className="mt-2 w-full py-2 px-3 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/50 text-amber-200 font-black text-xs flex items-center justify-center gap-1.5 active:scale-[0.98] transition"
+        >
+          <span>⏳ キリのいいところで終わりにする！（＋1分）</span>
+          {(timer.extraMinutesUsed ?? 0) > 0 && (
+            <span className="px-1.5 py-0.5 rounded-lg bg-amber-400 text-slate-950 text-[10px] font-black">
+              +{timer.extraMinutesUsed}分中
+            </span>
+          )}
+        </button>
+      )}
     </section>
   );
 };

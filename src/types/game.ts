@@ -141,6 +141,7 @@ export interface ScreenTimerState {
   limitMinutes: number;     // default 30, parent-configurable
   remainingSec: number;     // remaining seconds when paused/idle
   startedAt: number | null; // epoch ms when current countdown started
+  extraMinutesUsed?: number; // count of "+1 min" taps used
 }
 
 export interface GameState {

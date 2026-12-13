@@ -81,6 +81,7 @@ export function createInitialState(): GameState {
       limitMinutes: 30,
       remainingSec: 30 * 60,
       startedAt: null,
+      extraMinutesUsed: 0,
     },
     missionLogDate: getTodayKey(),
     completedMissionsToday: [],
@@ -356,9 +357,22 @@ export function useGameState() {
         limitMinutes: prev.screenTimer.limitMinutes,
         remainingSec: prev.screenTimer.limitMinutes * 60,
         startedAt: null,
+        extraMinutesUsed: 0,
       },
     }));
     sound.playTap();
+  }, []);
+
+  const extendScreenTimerOneMinute = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      screenTimer: {
+        ...prev.screenTimer,
+        remainingSec: prev.screenTimer.remainingSec + 60,
+        extraMinutesUsed: (prev.screenTimer.extraMinutesUsed ?? 0) + 1,
+      },
+    }));
+    sound.playSelectElement();
   }, []);
 
   const setScreenTimerMinutes = useCallback((minutes: number) => {
@@ -370,6 +384,7 @@ export function useGameState() {
         limitMinutes: safeMin,
         remainingSec: safeMin * 60,
         startedAt: null,
+        extraMinutesUsed: 0,
       },
     }));
     sound.playUpgrade();
@@ -847,6 +862,7 @@ export function useGameState() {
     startScreenTimer,
     pauseScreenTimer,
     resetScreenTimer,
+    extendScreenTimerOneMinute,
     setScreenTimerMinutes,
     finishScreenTimer,
     completeMission,

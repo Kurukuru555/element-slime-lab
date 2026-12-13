@@ -44,6 +44,7 @@ export default function App() {
     startScreenTimer,
     pauseScreenTimer,
     resetScreenTimer,
+    extendScreenTimerOneMinute,
     setScreenTimerMinutes,
     finishScreenTimer,
     completeMission,
@@ -485,6 +486,7 @@ export default function App() {
               }}
               onPauseScreen={pauseScreenTimer}
               onResetScreen={resetScreenTimer}
+              onExtendScreenOneMin={extendScreenTimerOneMinute}
               onSetScreenMinutes={setScreenTimerMinutes}
               onFinishScreen={finishScreenTimer}
               onCompleteMission={completeMission}
