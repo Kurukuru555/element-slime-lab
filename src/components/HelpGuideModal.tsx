@@ -169,7 +169,7 @@ const PAGES = [
     tab: 'めざせ科学王！',
     emoji: '👑',
     title: 'めざせ！宇宙一の科学王！',
-    subtitle: '全118元素と全57種スライムを制覇しよう！',
+    subtitle: '全118元素と全100種スライム・メカを制覇しよう！',
     accent: 'from-yellow-300 to-fuchsia-400',
     content: (
       <div className="space-y-2.5 text-xs">

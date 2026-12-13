@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Atom, BookOpen, Sparkles, X, Lock } from 'lucide-react';
-import { ElementId, GameState, RecipeItem } from '../types/game';
+import { Atom, BookOpen, Sparkles, X, Lock, Search } from 'lucide-react';
+import { CreationCategory, ElementId, GameState, RecipeItem } from '../types/game';
 import { ELEMENT_LIST, ELEMENTS } from '../data/elements';
 import { RECIPES } from '../data/recipes';
 import { sound } from '../utils/sound';
@@ -13,6 +13,8 @@ export const EncyclopediaTab: React.FC<EncyclopediaTabProps> = ({ state }) => {
   const [selectedElement, setSelectedElement] = useState<ElementId | null>(null);
   const [selectedRecipe, setSelectedRecipe] = useState<RecipeItem | null>(null);
   const [filter, setFilter] = useState<'all' | 'discovered' | 'isotope'>('all');
+  const [catFilter, setCatFilter] = useState<'all' | CreationCategory>('all');
+  const [dexSearch, setDexSearch] = useState('');
 
   const discoveredNormalCount = Object.values(state.discoveredRecipes).filter((v) => v.normal).length;
   const discoveredIsotopeCount = Object.values(state.discoveredRecipes).filter((v) => v.isotope).length;
@@ -21,8 +23,18 @@ export const EncyclopediaTab: React.FC<EncyclopediaTabProps> = ({ state }) => {
 
   const filteredRecipes = RECIPES.filter((r) => {
     const entry = state.discoveredRecipes[r.id];
-    if (filter === 'discovered') return Boolean(entry?.normal || entry?.isotope);
-    if (filter === 'isotope') return Boolean(entry?.isotope);
+    if (filter === 'discovered' && !(entry?.normal || entry?.isotope)) return false;
+    if (filter === 'isotope' && !entry?.isotope) return false;
+    if (catFilter !== 'all' && r.category !== catFilter) return false;
+    const q = dexSearch.trim().toLowerCase();
+    if (q) {
+      const hit =
+        r.name.toLowerCase().includes(q) ||
+        r.formula.toLowerCase().includes(q) ||
+        r.ingredients[0].toLowerCase().includes(q) ||
+        r.ingredients[1].toLowerCase().includes(q);
+      if (!hit) return false;
+    }
     return true;
   });
 
@@ -140,6 +152,43 @@ export const EncyclopediaTab: React.FC<EncyclopediaTabProps> = ({ state }) => {
           <span className="text-[11px] font-bold text-emerald-300">
             達成 {filledSlots} / {totalSlots}（通常{discoveredNormalCount}・✨{discoveredIsotopeCount}）
           </span>
+        </div>
+
+        {/* 検索＆カテゴリフィルタ */}
+        <div className="relative">
+          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={dexSearch}
+            onChange={(e) => setDexSearch(e.target.value)}
+            placeholder="名前や元素記号でさがす（例: ロボ, Au, ダイヤ）"
+            className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-slate-950/80 border border-slate-700 text-xs text-white placeholder:text-slate-500 outline-none focus:border-cyan-400"
+          />
+        </div>
+
+        <div className="grid grid-cols-5 gap-1">
+          {[
+            { id: 'all', label: '全種類' },
+            { id: 'slime', label: '💧スライム' },
+            { id: 'mecha', label: '🤖メカ' },
+            { id: 'crystal', label: '💎結晶' },
+            { id: 'cosmic', label: '🌌宇宙' },
+          ].map((c) => (
+            <button
+              key={c.id}
+              onClick={() => {
+                sound.playTap();
+                setCatFilter(c.id as typeof catFilter);
+              }}
+              className={`py-1 rounded-lg text-[10px] font-black border transition ${
+                catFilter === c.id
+                  ? 'bg-emerald-400 text-slate-950 border-emerald-300'
+                  : 'bg-slate-950/70 text-slate-300 border-slate-800'
+              }`}
+            >
+              {c.label}
+            </button>
+          ))}
         </div>
 
         {/* フィルタ */}

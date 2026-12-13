@@ -108,7 +108,7 @@ export function getDailyHotRecipeIds(): string[] {
 }
 
 export function getIsotopeChance(microscopeLevel: number): number {
-  return Math.min(0.18, 0.03 + microscopeLevel * 0.015);
+  return Math.min(0.25, 0.03 + microscopeLevel * 0.015);
 }
 
 export interface PriceBreakdown {
