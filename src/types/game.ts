@@ -147,6 +147,7 @@ export interface ScreenTimerState {
 export interface ElementMastery {
   symbolCorrect: number; // 3回正解で記号マスター → 原子番号問題が解放！
   numberCorrect: number; // 3回正解で原子番号まで完全マスター！
+  everMastered?: boolean; // 初回完全マスター済み（再マスター時の+200G重複防止）
 }
 
 export interface GameState {

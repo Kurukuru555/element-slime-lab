@@ -10,6 +10,8 @@ export interface QuizOutcome {
   xpGained: number;
   unlockedNumber: boolean;
   completedMastery: boolean;
+  isFirstTimeMastery: boolean;
+  masteryReset: boolean;
   dailyLimitReached: boolean;
 }
 
@@ -34,6 +36,7 @@ interface QuizQuestion {
   stage: 'symbol' | 'number';
   qType: QuestionType;
   choices: ElementMaster[];
+  wasFullyMastered: boolean;
 }
 
 function generateQuiz(
@@ -43,25 +46,43 @@ function generateQuiz(
 ): QuizQuestion {
   const poolIds = Array.from(new Set([...BASIC_ELEMENTS, ...discoveredElements]));
   const knownElements = poolIds.map((id) => ELEMENTS[id]).filter(Boolean);
+  const candidates = knownElements.filter((e) => e.id !== prevElementId);
 
-  // Prefer elements not yet fully mastered (avoiding immediate repeat)
-  const unmastered = knownElements.filter((el) => {
+  const fullyMastered = candidates.filter((el) => {
     const m = elementMastery[el.id];
-    return el.id !== prevElementId && (!m || m.symbolCorrect < 3 || m.numberCorrect < 3);
+    return Boolean(m && m.symbolCorrect >= 3 && m.numberCorrect >= 3);
+  });
+  const unmastered = candidates.filter((el) => {
+    const m = elementMastery[el.id];
+    return !m || m.symbolCorrect < 3 || m.numberCorrect < 3;
   });
 
-  // 85% from unmastered known elements, 15% from all known (or undiscovered for surprise)
-  const targetPool =
-    unmastered.length > 0 && Math.random() < 0.85
-      ? unmastered
-      : knownElements.filter((e) => e.id !== prevElementId);
+  // 完全マスター済みの元素がある場合、20%の確率で「抜き打ち復習問題」を出題！
+  let targetPool: ElementMaster[];
+  if (fullyMastered.length > 0 && unmastered.length > 0) {
+    targetPool = Math.random() < 0.2 ? fullyMastered : unmastered;
+  } else if (unmastered.length > 0) {
+    targetPool = unmastered;
+  } else if (fullyMastered.length > 0) {
+    targetPool = fullyMastered;
+  } else {
+    targetPool = knownElements;
+  }
 
   const fallbackPool = targetPool.length > 0 ? targetPool : ELEMENT_LIST;
   const target = fallbackPool[Math.floor(Math.random() * fallbackPool.length)] ?? ELEMENT_LIST[0];
 
   const m = elementMastery[target.id] ?? { symbolCorrect: 0, numberCorrect: 0 };
-  // Step 1: 記号を3回覚えるまでは記号問題。3回正解して覚えたら原子番号問題へステップアップ！
-  const stage: 'symbol' | 'number' = m.symbolCorrect >= 3 ? 'number' : 'symbol';
+  const wasFullyMastered = m.symbolCorrect >= 3 && m.numberCorrect >= 3;
+
+  // Step 1: 記号3回までは記号問題。3回覚えたら番号へ。完全マスター済の復習は番号65%・記号35%でランダム出題！
+  const stage: 'symbol' | 'number' = wasFullyMastered
+    ? Math.random() < 0.65
+      ? 'number'
+      : 'symbol'
+    : m.symbolCorrect >= 3
+      ? 'number'
+      : 'symbol';
 
   let qType: QuestionType;
   if (stage === 'symbol') {
@@ -84,7 +105,7 @@ function generateQuiz(
   }
 
   const choices = [target, ...distractors].sort(() => Math.random() - 0.5);
-  return { target, stage, qType, choices };
+  return { target, stage, qType, choices, wasFullyMastered };
 }
 
 export const ElementQuizModal: React.FC<ElementQuizModalProps> = ({
@@ -207,13 +228,13 @@ export const ElementQuizModal: React.FC<ElementQuizModalProps> = ({
         <div className="mt-2.5 p-4 rounded-2xl bg-slate-950/85 border border-slate-700 text-center">
           {/* ステージバッジ */}
           <div className="mb-1.5 flex items-center justify-center">
-            {quiz.stage === 'symbol' ? (
+            {quiz.wasFullyMastered ? (
+              <span className="px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/50 text-amber-200 text-[10px] font-black">
+                👑 完全マスター済（ふくしゅう！間違えるとやり直し！）
+              </span>
+            ) : quiz.stage === 'symbol' ? (
               <span className="px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 text-[10px] font-black">
                 STEP 1：記号をおぼえよう（{Math.min(3, targetMastery.symbolCorrect)}/3 で番号解放！）
-              </span>
-            ) : targetMastery.numberCorrect >= 3 ? (
-              <span className="px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-200 text-[10px] font-black">
-                👑 完全マスター済（ふくしゅう問題）
               </span>
             ) : (
               <span className="px-2 py-0.5 rounded-full bg-fuchsia-500/25 text-fuchsia-200 text-[10px] font-black">
@@ -324,8 +345,15 @@ export const ElementQuizModal: React.FC<ElementQuizModalProps> = ({
             )}
             {outcome.completedMastery && (
               <div className="p-2.5 rounded-2xl bg-amber-400/25 border border-yellow-300 text-center text-xs font-black text-amber-100 flex items-center justify-center gap-1.5">
-                <Award className="w-4 h-4 text-yellow-300" />
-                👑 「{quiz.target.name}」記号＆番号 完全マスター！（+200Gボーナス！）
+                <Award className="w-4 h-4 text-yellow-300 shrink-0" />
+                {outcome.isFirstTimeMastery
+                  ? `👑 「${quiz.target.name}」記号＆番号 完全マスター！（+200Gボーナス！）`
+                  : `👑 「${quiz.target.name}」完全マスターふっかつ！しっかり覚え直したぞ！`}
+              </div>
+            )}
+            {outcome.masteryReset && (
+              <div className="p-2.5 rounded-2xl bg-rose-500/25 border border-rose-300 text-center text-xs font-black text-rose-100">
+                🔄 わすれちゃった！「{quiz.target.name}」は STEP 1（記号）から もういちどやり直しだ！
               </div>
             )}
 

@@ -833,12 +833,30 @@ export function useGameState() {
 
   const recordElementQuizResult = useCallback(
     (elementId: ElementId, stage: 'symbol' | 'number', isCorrect: boolean) => {
+      const prevM = state.elementMastery[elementId] ?? { symbolCorrect: 0, numberCorrect: 0 };
+      const wasFullyMastered = prevM.symbolCorrect >= 3 && prevM.numberCorrect >= 3;
+
       if (!isCorrect) {
+        if (wasFullyMastered) {
+          setState((prev) => ({
+            ...prev,
+            elementMastery: {
+              ...prev.elementMastery,
+              [elementId]: {
+                symbolCorrect: 0,
+                numberCorrect: 0,
+                everMastered: true,
+              },
+            },
+          }));
+        }
         return {
           goldGained: 0,
           xpGained: 0,
           unlockedNumber: false,
           completedMastery: false,
+          isFirstTimeMastery: false,
+          masteryReset: wasFullyMastered,
           dailyLimitReached: false,
         };
       }
@@ -847,16 +865,16 @@ export function useGameState() {
       const currentCount = state.quizRewardDate === today ? state.quizRewardCountToday : 0;
       const dailyLimitReached = currentCount >= 20;
 
-      const prevM = state.elementMastery[elementId] ?? { symbolCorrect: 0, numberCorrect: 0 };
       const nextSymbol = prevM.symbolCorrect + (stage === 'symbol' ? 1 : 0);
       const nextNumber = prevM.numberCorrect + (stage === 'number' ? 1 : 0);
 
       const unlockedNumber = stage === 'symbol' && prevM.symbolCorrect < 3 && nextSymbol >= 3;
       const completedMastery = stage === 'number' && prevM.numberCorrect < 3 && nextNumber >= 3;
+      const isFirstTimeMastery = completedMastery && !prevM.everMastered;
 
       let goldGained = dailyLimitReached ? 0 : stage === 'number' ? 80 : 50;
       let xpGained = dailyLimitReached ? 0 : stage === 'number' ? 12 : 8;
-      if (completedMastery) {
+      if (isFirstTimeMastery) {
         goldGained += 200;
         xpGained += 25;
       }
@@ -864,6 +882,9 @@ export function useGameState() {
       setState((prev) => {
         const prevTodayCount = prev.quizRewardDate === today ? prev.quizRewardCountToday : 0;
         const m = prev.elementMastery[elementId] ?? { symbolCorrect: 0, numberCorrect: 0 };
+        const updatedSymbol = m.symbolCorrect + (stage === 'symbol' ? 1 : 0);
+        const updatedNumber = m.numberCorrect + (stage === 'number' ? 1 : 0);
+        const nowMastered = updatedSymbol >= 3 && updatedNumber >= 3;
         return {
           ...prev,
           gold: prev.gold + goldGained,
@@ -874,14 +895,23 @@ export function useGameState() {
           elementMastery: {
             ...prev.elementMastery,
             [elementId]: {
-              symbolCorrect: m.symbolCorrect + (stage === 'symbol' ? 1 : 0),
-              numberCorrect: m.numberCorrect + (stage === 'number' ? 1 : 0),
+              symbolCorrect: updatedSymbol,
+              numberCorrect: updatedNumber,
+              everMastered: Boolean(m.everMastered || nowMastered),
             },
           },
         };
       });
 
-      return { goldGained, xpGained, unlockedNumber, completedMastery, dailyLimitReached };
+      return {
+        goldGained,
+        xpGained,
+        unlockedNumber,
+        completedMastery,
+        isFirstTimeMastery,
+        masteryReset: false,
+        dailyLimitReached,
+      };
     },
     [state.elementMastery, state.quizRewardDate, state.quizRewardCountToday]
   );
