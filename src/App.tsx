@@ -19,6 +19,7 @@ import {
   claimRemoteApprovals,
   createRemoteApproval,
   fetchFamilyState,
+  notifyParentEvent,
   RemoteApprovalRequest,
   subscribeNativePush,
   updateRemoteFamilySettings,
@@ -470,7 +471,18 @@ export default function App() {
               onSwitchStudyMode={switchStudyMode}
               onResetStudy={resetStudyTimer}
               onFinishStudy={finishStudyTimer}
-              onStartScreen={startScreenTimer}
+              onStartScreen={() => {
+                const isFreshStart =
+                  state.screenTimer.remainingSec >= state.screenTimer.limitMinutes * 60;
+                startScreenTimer();
+                if (isFreshStart) {
+                  notifyParentEvent(
+                    state.familyId,
+                    '🎮 ゲーム・テレビを開始しました！',
+                    `制限時間 ${state.screenTimer.limitMinutes}分 でタイマーをスタートしたよ`
+                  );
+                }
+              }}
               onPauseScreen={pauseScreenTimer}
               onResetScreen={resetScreenTimer}
               onSetScreenMinutes={setScreenTimerMinutes}

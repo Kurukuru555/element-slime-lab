@@ -403,7 +403,28 @@ export async function onRequest(context: {
     return Response.json({ ok: true, family: toPublicFamilyResponse(data, vapid.publicKey) });
   }
 
-  // 7. Send test notification
+  // 7. Send info notification to parent (e.g. game/TV timer started)
+  if (action === 'notifyParent') {
+    const title = String(body.title ?? 'スライム研究所のお知らせ').slice(0, 80);
+    const msgBody = String(body.body ?? '').slice(0, 160);
+    const parentUrl = `${siteOrigin}/?parent=1&family=${encodeURIComponent(familyId)}`;
+    const pushRes = await sendPushList(
+      data.parentPushSubs,
+      {
+        title,
+        body: msgBody,
+        url: parentUrl,
+      },
+      vapid
+    );
+    data.parentPushSubs = pushRes.validSubs;
+    if (existing) {
+      await kv.put(key, JSON.stringify(data));
+    }
+    return Response.json({ ok: pushRes.sentCount > 0, sentPush: pushRes.sentCount });
+  }
+
+  // 8. Send test notification
   if (action === 'testNotify') {
     const target = body.target === 'child' ? 'child' : 'parent';
     if (target === 'parent') {

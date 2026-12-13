@@ -261,6 +261,25 @@ export async function verifyRemotePin(
   }
 }
 
+export async function notifyParentEvent(
+  familyId: string,
+  title: string,
+  body: string
+): Promise<boolean> {
+  try {
+    const res = await fetch(API_PATH, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'notifyParent', familyId, title, body }),
+    });
+    if (!res.ok) return false;
+    const data = (await res.json()) as { ok?: boolean };
+    return Boolean(data.ok);
+  } catch {
+    return false;
+  }
+}
+
 export async function sendTestNotification(
   familyId: string,
   pin: string,
