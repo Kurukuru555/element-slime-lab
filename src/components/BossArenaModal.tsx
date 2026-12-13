@@ -64,30 +64,27 @@ export const BossArenaModal: React.FC<BossArenaModalProps> = ({
   const remainingToday = Math.max(0, MAX_BOSS_BATTLES_PER_DAY - battlesUsedToday);
   const ticketsOwned = state.battleTickets ?? 0;
 
-  // Auto-advance battle turns one step every 800ms
-  useEffect(() => {
-    if (!battleSim || battleDone) return;
-    if (shownSteps >= battleSim.steps.length) {
-      setBattleDone(true);
-      if (activeBoss) {
-        const res = onRecordBattle(activeBoss.id, battleSim.won);
-        setReward(res);
-      }
-      if (battleSim.won) {
-        sound.playPerfectScoreFanfare();
-        confetti({
-          particleCount: 130,
-          spread: 100,
-          origin: { y: 0.55 },
-          colors: ['#facc15', '#22d3ee', '#34d399', '#f472b6'],
-        });
-      } else {
-        sound.playError();
-      }
-      return;
+  // Finish battle & grant rewards once all steps are revealed
+  const finishBattle = (sim: BattleSimulationResult, boss: BossMaster) => {
+    setBattleDone(true);
+    const res = onRecordBattle(boss.id, sim.won);
+    setReward(res);
+    if (sim.won) {
+      sound.playPerfectScoreFanfare();
+      confetti({
+        particleCount: 130,
+        spread: 100,
+        origin: { y: 0.55 },
+        colors: ['#facc15', '#22d3ee', '#34d399', '#f472b6'],
+      });
+    } else {
+      sound.playError();
     }
+  };
 
-    const timer = window.setTimeout(() => {
+  const handleNextStep = () => {
+    if (!battleSim || !activeBoss || battleDone) return;
+    if (shownSteps < battleSim.steps.length) {
       const nextStep = battleSim.steps[shownSteps];
       if (nextStep) {
         if (nextStep.actionType === 'heal') {
@@ -100,11 +97,13 @@ export const BossArenaModal: React.FC<BossArenaModalProps> = ({
           sound.playTap();
         }
       }
-      setShownSteps((n) => n + 1);
-    }, 820);
-
-    return () => window.clearTimeout(timer);
-  }, [battleSim, shownSteps, battleDone, activeBoss, onRecordBattle]);
+      const nextCount = shownSteps + 1;
+      setShownSteps(nextCount);
+      if (nextCount >= battleSim.steps.length) {
+        finishBattle(battleSim, activeBoss);
+      }
+    }
+  };
 
   useEffect(() => {
     const el = logRef.current;
@@ -134,8 +133,9 @@ export const BossArenaModal: React.FC<BossArenaModalProps> = ({
   };
 
   const handleSkipToResult = () => {
-    if (!battleSim || battleDone) return;
+    if (!battleSim || !activeBoss || battleDone) return;
     setShownSteps(battleSim.steps.length);
+    finishBattle(battleSim, activeBoss);
   };
 
   const handleBackToList = () => {
@@ -253,8 +253,8 @@ export const BossArenaModal: React.FC<BossArenaModalProps> = ({
               className="h-44 overflow-y-auto rounded-2xl bg-slate-950/90 border border-slate-800 p-2.5 space-y-1.5"
             >
               {visibleSteps.length === 0 ? (
-                <div className="text-xs text-amber-200 font-bold text-center py-6 animate-pulse">
-                  ⚔️ バトル開始！スライム・メカ隊 突撃！！
+                <div className="text-xs text-amber-200 font-bold text-center py-6">
+                  ⚔️ じゅんびOK！下の「次のターン」ボタンでバトルを進めよう！
                 </div>
               ) : (
                 visibleSteps.map((st, idx) => (
@@ -276,6 +276,22 @@ export const BossArenaModal: React.FC<BossArenaModalProps> = ({
                 ))
               )}
             </div>
+
+            {/* 1行ずつ進める「次のターン」ボタン */}
+            {!battleDone && (
+              <button
+                type="button"
+                onClick={handleNextStep}
+                className="w-full py-3 rounded-2xl bg-gradient-to-r from-amber-400 via-orange-400 to-rose-400 text-slate-950 font-black text-sm shadow-lg active:scale-95 transition flex items-center justify-center gap-1.5"
+              >
+                <Swords className="w-4 h-4" />
+                {shownSteps === 0
+                  ? '⚔️ 次のターン（バトル開始！）'
+                  : shownSteps === battleSim.steps.length - 1
+                  ? '⚔️ 次のターン（決着へ！）'
+                  : `⚔️ 次のターン（${shownSteps}/${battleSim.steps.length}）`}
+              </button>
+            )}
 
             {/* 結果表示 */}
             {battleDone && (
