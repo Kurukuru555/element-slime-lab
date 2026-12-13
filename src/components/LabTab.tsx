@@ -1,13 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import confetti from 'canvas-confetti';
 import { FlaskConical, Sparkles, GraduationCap, CheckCircle2, Moon, Zap, Search, Lock, Unlock } from 'lucide-react';
-import { ElementId, GameState, StudyMode, TestSubject } from '../types/game';
+import { ElementId, GameState, TestSubject } from '../types/game';
 import { ELEMENT_LIST, ELEMENTS } from '../data/elements';
 import { DAILY_MISSIONS, TEST_SUBJECTS } from '../data/labData';
 import { TimeMultiplierInfo, TestRewardResult } from '../utils/gameLogic';
 import { SynthesisOutcome } from '../hooks/useGameState';
-import { StudyTimerCard, RemoteAuthPayload } from './StudyTimerCard';
-import { ScreenTimerCard } from './ScreenTimerCard';
+import { RemoteAuthPayload } from './StudyTimerCard';
 import { sound } from '../utils/sound';
 
 interface LabTabProps {
@@ -19,36 +18,6 @@ interface LabTabProps {
     action: () => void,
     remote?: RemoteAuthPayload
   ) => void;
-  onStartStudy: (mode?: StudyMode) => void;
-  onPauseStudy: () => void;
-  onSwitchStudyMode: (mode: StudyMode) => void;
-  onResetStudy: () => void;
-  onFinishStudy: (
-    elapsedSec: number,
-    timeMultiplier: number
-  ) => {
-    minutes: number;
-    xpGained: number;
-    gained: Partial<Record<ElementId, number>>;
-    isBoost: boolean;
-    cleanedDust: boolean;
-  };
-  onStartScreen: () => void;
-  onPauseScreen: () => void;
-  onResetScreen: () => void;
-  onExtendScreen: (minutes: number) => void;
-  onSetScreenMinutes: (minutes: number) => void;
-  onFinishScreen: (
-    inTime: boolean,
-    timeMultiplier: number,
-    extraUsed?: number
-  ) => {
-    success: boolean;
-    isPerfect: boolean;
-    xpGained: number;
-    gained: Partial<Record<ElementId, number>>;
-    cleanedDust: boolean;
-  };
   onCompleteMission: (
     missionId: string,
     baseCount: number,
@@ -66,17 +35,6 @@ export const LabTab: React.FC<LabTabProps> = ({
   timeInfo,
   isParentUnlocked,
   onRequireParentAuth,
-  onStartStudy,
-  onPauseStudy,
-  onSwitchStudyMode,
-  onResetStudy,
-  onFinishStudy,
-  onStartScreen,
-  onPauseScreen,
-  onResetScreen,
-  onExtendScreen,
-  onSetScreenMinutes,
-  onFinishScreen,
   onCompleteMission,
   onSubmitTest,
   onSynthesize,
@@ -471,37 +429,6 @@ export const LabTab: React.FC<LabTabProps> = ({
           </div>
         </div>
       </section>
-
-      {/* 宿題＆自主勉強ブーストタイマー */}
-      <StudyTimerCard
-        timer={state.studyTimer}
-        timeMultiplier={timeInfo.multiplier}
-        isSleep={isSleep}
-        isParentUnlocked={isParentUnlocked}
-        onRequireParentAuth={onRequireParentAuth}
-        onStart={onStartStudy}
-        onPause={onPauseStudy}
-        onSwitchMode={onSwitchStudyMode}
-        onReset={onResetStudy}
-        onFinish={onFinishStudy}
-        onNotify={onNotify}
-      />
-
-      {/* ゲーム・テレビ制限時間タイマー */}
-      <ScreenTimerCard
-        timer={state.screenTimer}
-        timeMultiplier={timeInfo.multiplier}
-        isSleep={isSleep}
-        isParentUnlocked={isParentUnlocked}
-        onRequireParentAuth={onRequireParentAuth}
-        onStart={onStartScreen}
-        onPause={onPauseScreen}
-        onReset={onResetScreen}
-        onExtend={onExtendScreen}
-        onSetMinutes={onSetScreenMinutes}
-        onFinish={onFinishScreen}
-        onNotify={onNotify}
-      />
 
       {/* デイリーミッション */}
       <section className="rounded-3xl p-4 bg-slate-900/90 border border-slate-700/80 shadow-lg">

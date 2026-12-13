@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import confetti from 'canvas-confetti';
-import { FlaskConical, Store, BookOpen, Trophy, Clock } from 'lucide-react';
+import { FlaskConical, Store, BookOpen, Trophy, Clock, Timer } from 'lucide-react';
 import { useGameState, SynthesisOutcome } from './hooks/useGameState';
 import { getTimeMultiplierInfo } from './utils/gameLogic';
 import { ACHIEVEMENTS } from './data/labData';
@@ -9,6 +9,7 @@ import { ElementId, StudyMode, TestSubject } from './types/game';
 import { Header } from './components/Header';
 import { LabTab } from './components/LabTab';
 import { ShopTab } from './components/ShopTab';
+import { TimersTab } from './components/TimersTab';
 import { EncyclopediaTab } from './components/EncyclopediaTab';
 import { RecordsTab } from './components/RecordsTab';
 import { SynthesisModal } from './components/SynthesisModal';
@@ -32,9 +33,10 @@ import {
 } from './utils/remoteApproval';
 import { sound } from './utils/sound';
 
-type TabId = 'lab' | 'shop' | 'dex' | 'records';
+type TabId = 'lab' | 'shop' | 'timers' | 'dex' | 'records';
 
-const SCREEN_GUARD_KEY = 'slime_lab_screen_guard_v1';
+const SCREEN_GUARD_KEY = 'slime_lab_screen_guard_v2';
+const SCARY_WARN_MINUTES = 5;
 const SCARY_SLIME_WARNING_LINE =
   'スマホ見すぎのドパガキめ！この後1分ごとにゴールドを減らしていくぞ！';
 const SCARY_SLIME_PENALTY_LINES = [
@@ -53,8 +55,8 @@ const SCARY_SLIME_PENALTY_LINES = [
 ];
 
 interface ScreenGuardData {
-  sessionStartAt: number;
-  lastSeenAt: number;
+  activeMs: number;
+  lastTickAt: number;
   lastHiddenAt: number | null;
   warned: boolean;
   lastPenaltyMinute: number;
@@ -138,6 +140,10 @@ export default function App() {
   const [quizMode, setQuizMode] = useState<'popup' | 'dojo'>('popup');
   const [scarySlimeAlert, setScarySlimeAlert] = useState<ScarySlimeAlert | null>(null);
   const lastScaryLineIdxRef = useRef(-1);
+  const activeTabRef = useRef<TabId>(activeTab);
+  const timerRunningRef = useRef(false);
+  activeTabRef.current = activeTab;
+  timerRunningRef.current = state.studyTimer.isRunning || state.screenTimer.isRunning;
   const [toast, setToast] = useState<string | null>(null);
   const [parentMessageCard, setParentMessageCard] = useState<{
     approved: boolean;
@@ -376,9 +382,17 @@ export default function App() {
     return () => window.clearInterval(id);
   }, []);
 
-  // 省バッテリー型「スマホ見すぎ監視スライム」（3分連続で警告、以降1分ごとに10〜50G没収、1分以上の離脱でリセット）
+  // 省バッテリー型「スマホ見すぎ監視スライム」（5分連続で警告、以降1分ごとに10〜50G没収、1分以上の離脱でリセット。タイマータブ・タイマー稼働中は計測しない）
   useEffect(() => {
     if (showParentDashboard) return;
+
+    const createFreshGuard = (now: number): ScreenGuardData => ({
+      activeMs: 0,
+      lastTickAt: now,
+      lastHiddenAt: null,
+      warned: false,
+      lastPenaltyMinute: SCARY_WARN_MINUTES,
+    });
 
     const loadGuard = (): ScreenGuardData => {
       const now = Date.now();
@@ -386,28 +400,22 @@ export default function App() {
         const raw = localStorage.getItem(SCREEN_GUARD_KEY);
         if (raw) {
           const parsed = JSON.parse(raw) as Partial<ScreenGuardData>;
-          const lastActivity = parsed.lastHiddenAt ?? parsed.lastSeenAt ?? 0;
+          const lastActivity = parsed.lastHiddenAt ?? parsed.lastTickAt ?? 0;
           // 1分（60秒）以上アプリを閉じていればリセット！一瞬閉じただけなら継続！
-          if (parsed.sessionStartAt && now - lastActivity < 60_000) {
+          if (typeof parsed.activeMs === 'number' && now - lastActivity < 60_000) {
             return {
-              sessionStartAt: parsed.sessionStartAt,
-              lastSeenAt: now,
+              activeMs: parsed.activeMs,
+              lastTickAt: now,
               lastHiddenAt: null,
               warned: Boolean(parsed.warned),
-              lastPenaltyMinute: Number(parsed.lastPenaltyMinute ?? 3),
+              lastPenaltyMinute: Number(parsed.lastPenaltyMinute ?? SCARY_WARN_MINUTES),
             };
           }
         }
       } catch {
         // Ignore storage errors
       }
-      return {
-        sessionStartAt: now,
-        lastSeenAt: now,
-        lastHiddenAt: null,
-        warned: false,
-        lastPenaltyMinute: 3,
-      };
+      return createFreshGuard(now);
     };
 
     const saveGuard = (g: ScreenGuardData) => {
@@ -423,27 +431,22 @@ export default function App() {
 
     const checkScreenTime = () => {
       if (document.hidden) return;
-      // 宿題タイマー・ゲームタイマー起動中は机に置いているため監視をリセット＆一時休止
-      if (state.studyTimer.isRunning || state.screenTimer.isRunning) {
-        const now = Date.now();
-        guard = {
-          sessionStartAt: now,
-          lastSeenAt: now,
-          lastHiddenAt: null,
-          warned: false,
-          lastPenaltyMinute: 3,
-        };
+      const now = Date.now();
+      const delta = Math.max(0, Math.min(60_000, now - guard.lastTickAt));
+      guard.lastTickAt = now;
+
+      // タイマータブ表示中、または宿題・ゲームタイマー起動中はドパ時間を計測しない！
+      if (activeTabRef.current === 'timers' || timerRunningRef.current) {
         saveGuard(guard);
         return;
       }
 
-      const now = Date.now();
-      guard.lastSeenAt = now;
-      const elapsedMin = Math.floor((now - guard.sessionStartAt) / 60_000);
+      guard.activeMs += delta;
+      const elapsedMin = Math.floor(guard.activeMs / 60_000);
 
-      if (elapsedMin >= 3 && !guard.warned) {
+      if (elapsedMin >= SCARY_WARN_MINUTES && !guard.warned) {
         guard.warned = true;
-        guard.lastPenaltyMinute = 3;
+        guard.lastPenaltyMinute = SCARY_WARN_MINUTES;
         saveGuard(guard);
         sound.playError();
         setScarySlimeAlert({
@@ -452,7 +455,7 @@ export default function App() {
           minutesOpen: elapsedMin,
           message: SCARY_SLIME_WARNING_LINE,
         });
-      } else if (elapsedMin >= 4 && elapsedMin > guard.lastPenaltyMinute) {
+      } else if (elapsedMin >= SCARY_WARN_MINUTES + 1 && elapsedMin > guard.lastPenaltyMinute) {
         guard.lastPenaltyMinute = elapsedMin;
         saveGuard(guard);
 
@@ -482,24 +485,18 @@ export default function App() {
       const now = Date.now();
       if (document.hidden) {
         guard.lastHiddenAt = now;
-        guard.lastSeenAt = now;
+        guard.lastTickAt = now;
         saveGuard(guard);
       } else {
-        const lastAway = guard.lastHiddenAt ?? guard.lastSeenAt;
+        const lastAway = guard.lastHiddenAt ?? guard.lastTickAt;
         if (now - lastAway >= 60_000) {
           // 1分以上離れていたのでセッションをリセット！
-          guard = {
-            sessionStartAt: now,
-            lastSeenAt: now,
-            lastHiddenAt: null,
-            warned: false,
-            lastPenaltyMinute: 3,
-          };
+          guard = createFreshGuard(now);
           setScarySlimeAlert(null);
         } else {
           // 1分未満の一瞬離脱ではリセットしない！
           guard.lastHiddenAt = null;
-          guard.lastSeenAt = now;
+          guard.lastTickAt = now;
         }
         saveGuard(guard);
         checkScreenTime();
@@ -509,7 +506,7 @@ export default function App() {
     const handlePageHide = () => {
       const now = Date.now();
       guard.lastHiddenAt = now;
-      guard.lastSeenAt = now;
+      guard.lastTickAt = now;
       saveGuard(guard);
     };
 
@@ -523,7 +520,7 @@ export default function App() {
       window.removeEventListener('pagehide', handlePageHide);
       window.clearInterval(intervalId);
     };
-  }, [showParentDashboard, state.studyTimer.isRunning, state.screenTimer.isRunning, deductGold]);
+  }, [showParentDashboard, deductGold]);
 
   // Pop up a fun element quiz every ~3 minutes while playing (non-intrusive)
   useEffect(() => {
@@ -670,18 +667,32 @@ export default function App() {
     );
   }
 
-  const tabs: { id: TabId; label: string; icon: React.ReactNode; badge?: number }[] = [
+  const anyTimerRunning = state.studyTimer.isRunning || state.screenTimer.isRunning;
+
+  const tabs: {
+    id: TabId;
+    label: string;
+    icon: React.ReactNode;
+    badge?: number;
+    liveDot?: boolean;
+  }[] = [
     { id: 'lab', label: '実験室', icon: <FlaskConical className="w-5 h-5" /> },
     {
       id: 'shop',
-      label: '出荷・ショップ',
+      label: 'ショップ',
       icon: <Store className="w-5 h-5" />,
       badge: state.inventory.length > 0 ? state.inventory.length : undefined,
+    },
+    {
+      id: 'timers',
+      label: 'タイマー',
+      icon: <Timer className="w-5 h-5" />,
+      liveDot: anyTimerRunning,
     },
     { id: 'dex', label: '元素図鑑', icon: <BookOpen className="w-5 h-5" /> },
     {
       id: 'records',
-      label: '実績・記録',
+      label: 'きろく',
       icon: <Trophy className="w-5 h-5" />,
       badge: claimableAchievements > 0 ? claimableAchievements : undefined,
     },
@@ -735,6 +746,32 @@ export default function App() {
               timeInfo={timeInfo}
               isParentUnlocked={isParentUnlocked}
               onRequireParentAuth={requireParentAuth}
+              onCompleteMission={completeMission}
+              onSubmitTest={submitTestScore}
+              onSynthesize={synthesize}
+              onSynthesisDone={(out) => setSynthesisOutcome(out)}
+              onNotify={showToast}
+            />
+          )}
+
+          {activeTab === 'shop' && (
+            <ShopTab
+              state={state}
+              onSellItem={sellItem}
+              onSellAll={sellAllItems}
+              onUpgradeFacility={upgradeFacility}
+              onBuyElement={buyElement}
+              onRollGacha={rollElementGacha}
+              onNotify={showToast}
+            />
+          )}
+
+          {activeTab === 'timers' && (
+            <TimersTab
+              state={state}
+              timeInfo={timeInfo}
+              isParentUnlocked={isParentUnlocked}
+              onRequireParentAuth={requireParentAuth}
               onStartStudy={startStudyTimer}
               onPauseStudy={pauseStudyTimer}
               onSwitchStudyMode={switchStudyMode}
@@ -764,22 +801,6 @@ export default function App() {
               }}
               onSetScreenMinutes={setScreenTimerMinutes}
               onFinishScreen={finishScreenTimer}
-              onCompleteMission={completeMission}
-              onSubmitTest={submitTestScore}
-              onSynthesize={synthesize}
-              onSynthesisDone={(out) => setSynthesisOutcome(out)}
-              onNotify={showToast}
-            />
-          )}
-
-          {activeTab === 'shop' && (
-            <ShopTab
-              state={state}
-              onSellItem={sellItem}
-              onSellAll={sellAllItems}
-              onUpgradeFacility={upgradeFacility}
-              onBuyElement={buyElement}
-              onRollGacha={rollElementGacha}
               onNotify={showToast}
             />
           )}
@@ -848,9 +869,9 @@ export default function App() {
           />
         </main>
 
-        {/* ボトム4タブナビゲーション */}
-        <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md z-30 bg-[#070d1f]/95 backdrop-blur-md border-t border-cyan-500/25 px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-          <div className="grid grid-cols-4 gap-1">
+        {/* ボトム5タブナビゲーション */}
+        <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md z-30 bg-[#070d1f]/95 backdrop-blur-md border-t border-cyan-500/25 px-1.5 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+          <div className="grid grid-cols-5 gap-1">
             {tabs.map((tab) => {
               const active = activeTab === tab.id;
               return (
@@ -867,9 +888,15 @@ export default function App() {
                   }`}
                 >
                   {tab.badge !== undefined && (
-                    <span className="absolute top-0.5 right-3 min-w-[18px] h-[18px] px-1 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black flex items-center justify-center shadow">
+                    <span className="absolute top-0.5 right-1.5 min-w-[16px] h-[16px] px-1 rounded-full bg-amber-400 text-slate-950 text-[9px] font-black flex items-center justify-center shadow">
                       {tab.badge}
                     </span>
+                  )}
+                  {tab.liveDot && (
+                    <span className="absolute top-1 right-2 w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping" />
+                  )}
+                  {tab.liveDot && (
+                    <span className="absolute top-1 right-2 w-2.5 h-2.5 rounded-full bg-emerald-400" />
                   )}
                   {tab.icon}
                   <span className="text-[10px] font-black leading-tight">{tab.label}</span>
