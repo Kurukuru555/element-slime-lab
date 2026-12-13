@@ -230,12 +230,23 @@ export const ELEMENT_LIST: ElementMaster[] = RAW_ELEMENTS.map((raw) => {
     category,
     period,
     group,
-    shopPrice,
+    rawShopPrice,
     icon,
     trivia,
     realWorldUse,
   ] = raw;
   const style = CATEGORY_STYLES[category];
+
+  // 無限売買増殖（転売ループ）防止のため、
+  // 基本元素はショップ非売品（勉強・ミッション・テスト限定）にし、
+  // 中級・超レア元素は合成売値を上回る適正価格に設定する。
+  const shopPrice =
+    tier === 'basic'
+      ? null
+      : tier === 'intermediate'
+      ? Math.max(1500, Math.round((rawShopPrice * 4.5) / 100) * 100)
+      : Math.max(4500, Math.round((rawShopPrice * 3.2) / 100) * 100);
+
   return {
     id: symbol,
     atomicNumber,

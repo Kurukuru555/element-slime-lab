@@ -771,7 +771,9 @@ export function resolveRecipe(
   }
 
   const basePrice = Math.round(
-    (sorted[0].shopPrice ?? 60) * 0.65 + (sorted[1].shopPrice ?? 60) * 0.65 + combinedTier * 35
+    (sorted[0].tier === 'rare' ? 650 : sorted[0].tier === 'intermediate' ? 220 : 65) +
+      (sorted[1].tier === 'rare' ? 650 : sorted[1].tier === 'intermediate' ? 220 : 65) +
+      combinedTier * 30
   );
   const rarity = Math.min(4, Math.max(1, Math.ceil(combinedTier / 1.5))) as 1 | 2 | 3 | 4;
 

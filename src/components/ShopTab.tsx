@@ -322,7 +322,7 @@ export const ShopTab: React.FC<ShopTabProps> = ({
                 onClick={() => {
                   const res = onRollGacha('intermediate');
                   if (!res) {
-                    onNotify('Gがたりないよ！（450 G 必要）');
+                    onNotify('Gがたりないよ！（1,200 G 必要）');
                     return;
                   }
                   const el = ELEMENTS[res.elementId];
@@ -335,13 +335,13 @@ export const ShopTab: React.FC<ShopTabProps> = ({
               >
                 <div className="text-xs font-black text-white">🎲 中級ガチャ</div>
                 <div className="text-[10px] text-cyan-200 mt-0.5">Li・Ti・Ga・Biなど</div>
-                <div className="mt-1.5 text-xs font-black text-amber-300 tabular-nums">450 G</div>
+                <div className="mt-1.5 text-xs font-black text-amber-300 tabular-nums">1,200 G</div>
               </button>
               <button
                 onClick={() => {
                   const res = onRollGacha('rare');
                   if (!res) {
-                    onNotify('Gがたりないよ！（1,800 G 必要）');
+                    onNotify('Gがたりないよ！（3,200 G 必要）');
                     return;
                   }
                   const el = ELEMENTS[res.elementId];
@@ -354,7 +354,7 @@ export const ShopTab: React.FC<ShopTabProps> = ({
               >
                 <div className="text-xs font-black text-white">🌟 超レアガチャ</div>
                 <div className="text-[10px] text-fuchsia-200 mt-0.5">Au・U・Nh・Ogなど</div>
-                <div className="mt-1.5 text-xs font-black text-amber-300 tabular-nums">1,800 G</div>
+                <div className="mt-1.5 text-xs font-black text-amber-300 tabular-nums">3,200 G</div>
               </button>
             </div>
           </div>
@@ -371,10 +371,9 @@ export const ShopTab: React.FC<ShopTabProps> = ({
                 className="w-full pl-8 pr-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder:text-slate-500 outline-none focus:border-fuchsia-400"
               />
             </div>
-            <div className="grid grid-cols-4 gap-1">
+            <div className="grid grid-cols-3 gap-1">
               {[
-                { id: 'all', label: '全118' },
-                { id: 'basic', label: '基本' },
+                { id: 'all', label: 'すべて(中級・超レア)' },
                 { id: 'intermediate', label: '中級' },
                 { id: 'rare', label: '超レア' },
               ].map((t) => (

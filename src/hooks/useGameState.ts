@@ -757,7 +757,7 @@ export function useGameState() {
 
   const rollElementGacha = useCallback(
     (tier: 'intermediate' | 'rare'): { elementId: ElementId; isNew: boolean } | null => {
-      const cost = tier === 'rare' ? 1800 : 450;
+      const cost = tier === 'rare' ? 3200 : 1200;
       if (state.gold < cost) {
         sound.playError();
         return null;
