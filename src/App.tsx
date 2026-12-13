@@ -201,7 +201,11 @@ export default function App() {
           }
           finishStudyTimer(Number(p.elapsedSec ?? 60), Number(p.timeMultiplier ?? 1));
         } else if (req.kind === 'screen') {
-          finishScreenTimer(Boolean(p.inTime ?? true), Number(p.timeMultiplier ?? 1));
+          finishScreenTimer(
+            Boolean(p.inTime ?? true),
+            Number(p.timeMultiplier ?? 1),
+            Number(p.extraUsed ?? 0)
+          );
         } else if (req.kind === 'test') {
           submitTestScore(
             (p.subject as TestSubject) ?? '算数',

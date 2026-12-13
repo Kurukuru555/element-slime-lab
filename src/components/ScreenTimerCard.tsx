@@ -23,9 +23,11 @@ interface ScreenTimerCardProps {
   onSetMinutes: (minutes: number) => void;
   onFinish: (
     inTime: boolean,
-    timeMultiplier: number
+    timeMultiplier: number,
+    extraUsed?: number
   ) => {
     success: boolean;
+    isPerfect: boolean;
     xpGained: number;
     gained: Partial<Record<ElementId, number>>;
     cleanedDust: boolean;
@@ -130,30 +132,38 @@ export const ScreenTimerCard: React.FC<ScreenTimerCardProps> = ({
     onRequireParentAuth(
       label,
       () => {
-        const res = onFinish(inTime, timeMultiplier);
+        const res = onFinish(inTime, timeMultiplier, extraUsed);
         if (res.success) {
           const elSummary = (Object.entries(res.gained) as [ElementId, number][])
             .map(([id, c]) => `${ELEMENTS[id].symbol}×${c}`)
             .join(' ');
           confetti({
-            particleCount: 80,
-            spread: 75,
+            particleCount: res.isPerfect ? 120 : 75,
+            spread: res.isPerfect ? 95 : 70,
             origin: { y: 0.6 },
           });
           onNotify(
-            `${res.cleanedDust ? '🧹ホコリ掃除完了！ ' : ''}🎮 約束まもれたね！ +${res.xpGained}XP ＆ ${elSummary}`
+            `${res.cleanedDust ? '🧹ホコリ掃除完了！ ' : ''}${
+              res.isPerfect
+                ? '🌟 パーフェクト！制限時間内ボーナス！'
+                : '👍 自分で決めた時間で終われたね！'
+            } +${res.xpGained}XP ＆ ${elSummary}`
           );
         } else {
-          onNotify('⏰ 時間オーバーでアイテムなし！次は時間内に「おわった！」を押そう！');
+          onNotify('⏰ 時間オーバーでアイテムなし！次は自分で決めた時間内に終わろう！');
         }
       },
       {
         kind: 'screen',
-        title: inTime ? '🎮 ゲーム・テレビを時間内に終了！' : '🎮 ゲーム・テレビ終了（時間オーバー）',
+        title: !inTime
+          ? '🎮 ゲーム・テレビ終了（時間オーバー）'
+          : extraUsed === 0
+          ? '🌟 ゲーム・テレビを時間内パーフェクト終了！'
+          : '🎮 自分で決めた延長時間内で終了！',
         detail: inTime
           ? `制限${timer.limitMinutes}分のうち 残り${mm}分${ss}秒で終了${extraNote}`
           : `制限${timer.limitMinutes}分から ${mm}分${ss}秒オーバー${extraNote}`,
-        payload: { inTime, timeMultiplier },
+        payload: { inTime, timeMultiplier, extraUsed },
         onSent: () => onReset(),
       }
     );
@@ -268,7 +278,9 @@ export const ScreenTimerCard: React.FC<ScreenTimerCardProps> = ({
             <span className="text-amber-300">もうすぐ時間だよ！キリのいいところで終わろう！</span>
           ) : (
             <span className="text-indigo-200/80">
-              制限時間（{timer.limitMinutes}分）以内に「おわった！」で元素GET！
+              {(timer.extraMinutesUsed ?? 0) === 0
+                ? `${timer.limitMinutes}分以内なら大ボーナス！キリのいいとこ＋1分でも特典あり！`
+                : `自分で決めた延長（+${timer.extraMinutesUsed}分）以内に「おわった！」で特典GET！`}
             </span>
           )}
         </p>

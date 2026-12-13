@@ -391,7 +391,7 @@ export function useGameState() {
   }, []);
 
   const finishScreenTimer = useCallback(
-    (inTime: boolean, timeMultiplier: number) => {
+    (inTime: boolean, timeMultiplier: number, extraUsed = 0) => {
       if (!inTime) {
         setState((prev) => ({
           ...prev,
@@ -400,14 +400,29 @@ export function useGameState() {
             limitMinutes: prev.screenTimer.limitMinutes,
             remainingSec: prev.screenTimer.limitMinutes * 60,
             startedAt: null,
+            extraMinutesUsed: 0,
           },
         }));
         sound.playError();
-        return { success: false, xpGained: 0, gained: {} as Partial<Record<ElementId, number>>, cleanedDust: false };
+        return {
+          success: false,
+          isPerfect: false,
+          xpGained: 0,
+          gained: {} as Partial<Record<ElementId, number>>,
+          cleanedDust: false,
+        };
       }
 
-      const gained = rollMissionElements(3, state.facilities.synthesizer, timeMultiplier);
-      const xpGained = Math.max(10, Math.round(40 * Math.max(1, timeMultiplier)));
+      // 元の制限時間内（延長なし）ならパーフェクト大ボーナス！自分で決めた延長時間内でもしっかり特典あり！
+      const isPerfect = extraUsed === 0;
+      const baseCount = isPerfect ? 4 : 2;
+      const gained = rollMissionElements(baseCount, state.facilities.synthesizer, timeMultiplier);
+      if (isPerfect) {
+        const bonusEl =
+          INTERMEDIATE_ELEMENTS[Math.floor(Math.random() * INTERMEDIATE_ELEMENTS.length)];
+        gained[bonusEl] = (gained[bonusEl] ?? 0) + 1;
+      }
+      const xpGained = Math.max(10, Math.round((isPerfect ? 60 : 35) * Math.max(1, timeMultiplier)));
       const wasDusty = state.isDusty;
 
       setState((prev) => {
@@ -429,6 +444,7 @@ export function useGameState() {
             limitMinutes: prev.screenTimer.limitMinutes,
             remainingSec: prev.screenTimer.limitMinutes * 60,
             startedAt: null,
+            extraMinutesUsed: 0,
           },
           stats: {
             ...prev.stats,
@@ -437,8 +453,12 @@ export function useGameState() {
         };
       });
 
-      sound.playSynthesisSuccess();
-      return { success: true, xpGained, gained, cleanedDust: wasDusty };
+      if (isPerfect) {
+        sound.playIsotopeFanfare();
+      } else {
+        sound.playSynthesisSuccess();
+      }
+      return { success: true, isPerfect, xpGained, gained, cleanedDust: wasDusty };
     },
     [state.facilities.synthesizer, state.isDusty]
   );

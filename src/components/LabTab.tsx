@@ -40,9 +40,11 @@ interface LabTabProps {
   onSetScreenMinutes: (minutes: number) => void;
   onFinishScreen: (
     inTime: boolean,
-    timeMultiplier: number
+    timeMultiplier: number,
+    extraUsed?: number
   ) => {
     success: boolean;
+    isPerfect: boolean;
     xpGained: number;
     gained: Partial<Record<ElementId, number>>;
     cleanedDust: boolean;
