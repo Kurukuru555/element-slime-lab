@@ -126,8 +126,8 @@ export function calculateSellPrice(
   dailyHotIds: string[],
   season: SeasonBonus
 ): PriceBreakdown {
-  // コツコツ1年間遊べるじっくりバランス係数 (0.45)
-  let mult = 0.45;
+  // 毎日の頑張り80：ポチポチ出荷20のバランス係数 (0.25)
+  let mult = 0.25;
 
   // 黄金けんび鏡: +5% per level
   mult *= 1 + facilities.microscope * 0.05;

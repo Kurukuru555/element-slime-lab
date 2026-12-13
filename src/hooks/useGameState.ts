@@ -260,9 +260,14 @@ export function useGameState() {
         5,
         Math.ceil(minutes * 5 * Math.max(1, timeMultiplier) * boostMultiplier)
       );
+      // 毎日の頑張り(80%)が主軸になるよう、勉強時間に応じた研究費Gを直接支給！
+      const goldGained = Math.max(
+        50,
+        Math.round(minutes * 30 * Math.max(1, timeMultiplier) * boostMultiplier)
+      );
 
       // 5分ごとに基本元素1個（最低1個、最大10個ベース）＋増産マシン対応
-      const baseElCount = Math.min(10, Math.max(1, Math.floor(minutes / 5) + 1));
+      const baseElCount = Math.min(8, Math.max(1, Math.floor(minutes / 6) + 1));
       const gained = rollMissionElements(baseElCount, state.facilities.synthesizer, timeMultiplier);
 
       // 自主勉強ブーストで10分以上がんばると中級元素ボーナス1個確定！
@@ -284,6 +289,8 @@ export function useGameState() {
 
         return {
           ...prev,
+          gold: prev.gold + goldGained,
+          totalGoldEarned: prev.totalGoldEarned + goldGained,
           elements: nextElements,
           discoveredElements: Array.from(nextDiscovered),
           xp: prev.xp + xpGained,
@@ -310,7 +317,7 @@ export function useGameState() {
         sound.playSynthesisSuccess();
       }
 
-      return { minutes, xpGained, gained, isBoost, cleanedDust: wasDusty };
+      return { minutes, xpGained, goldGained, gained, isBoost, cleanedDust: wasDusty };
     },
     [state.studyTimer.mode, state.facilities.synthesizer, state.isDusty]
   );
@@ -406,6 +413,7 @@ export function useGameState() {
           success: false,
           isPerfect: false,
           xpGained: 0,
+          goldGained: 0,
           gained: {} as Partial<Record<ElementId, number>>,
           cleanedDust: false,
         };
@@ -413,7 +421,7 @@ export function useGameState() {
 
       // 元の制限時間内（延長なし）ならパーフェクト大ボーナス！自分で決めた延長時間内でもしっかり特典あり！
       const isPerfect = extraUsed === 0;
-      const baseCount = isPerfect ? 4 : 2;
+      const baseCount = isPerfect ? 3 : 1;
       const gained = rollMissionElements(baseCount, state.facilities.synthesizer, timeMultiplier);
       if (isPerfect) {
         const bonusEl =
@@ -421,6 +429,7 @@ export function useGameState() {
         gained[bonusEl] = (gained[bonusEl] ?? 0) + 1;
       }
       const xpGained = Math.max(10, Math.round((isPerfect ? 60 : 35) * Math.max(1, timeMultiplier)));
+      const goldGained = Math.round((isPerfect ? 400 : 200) * Math.max(1, timeMultiplier));
       const wasDusty = state.isDusty;
 
       setState((prev) => {
@@ -433,6 +442,8 @@ export function useGameState() {
 
         return {
           ...prev,
+          gold: prev.gold + goldGained,
+          totalGoldEarned: prev.totalGoldEarned + goldGained,
           elements: nextElements,
           discoveredElements: Array.from(nextDiscovered),
           xp: prev.xp + xpGained,
@@ -456,7 +467,7 @@ export function useGameState() {
       } else {
         sound.playSynthesisSuccess();
       }
-      return { success: true, isPerfect, xpGained, gained, cleanedDust: wasDusty };
+      return { success: true, isPerfect, xpGained, goldGained, gained, cleanedDust: wasDusty };
     },
     [state.facilities.synthesizer, state.isDusty]
   );
@@ -465,6 +476,7 @@ export function useGameState() {
     (missionId: string, baseCount: number, xpReward: number, timeMultiplier: number) => {
       const gained = rollMissionElements(baseCount, state.facilities.synthesizer, timeMultiplier);
       const xpGained = Math.max(5, Math.round(xpReward * timeMultiplier));
+      const goldGained = Math.max(80, Math.round(baseCount * 140 * Math.max(1, timeMultiplier)));
       const wasDusty = state.isDusty;
 
       setState((prev) => {
@@ -484,6 +496,8 @@ export function useGameState() {
 
         return {
           ...prev,
+          gold: prev.gold + goldGained,
+          totalGoldEarned: prev.totalGoldEarned + goldGained,
           elements: nextElements,
           discoveredElements: Array.from(nextDiscovered),
           xp: prev.xp + xpGained,
@@ -498,7 +512,7 @@ export function useGameState() {
       });
 
       sound.playSynthesisSuccess();
-      return { gained, xpGained, cleanedDust: wasDusty };
+      return { gained, xpGained, goldGained, cleanedDust: wasDusty };
     },
     [state.facilities.synthesizer, state.isDusty]
   );
@@ -506,12 +520,14 @@ export function useGameState() {
   const submitTestScore = useCallback(
     (subject: TestSubject, score: number, timeMultiplier: number): TestRewardResult => {
       const reward = rollTestRewards(score, timeMultiplier);
+      const testGold =
+        score === 100 ? 2500 : score >= 90 ? 1000 : score >= 80 ? 500 : 0;
 
       const summary =
         Object.keys(reward.elements).length > 0
           ? (Object.entries(reward.elements) as [ElementId, number][])
               .map(([id, c]) => `${ELEMENTS[id].symbol}×${c}`)
-              .join(' ')
+              .join(' ') + (testGold > 0 ? ` (+${testGold.toLocaleString()}G)` : '')
           : 'アイテムなし（次は80点以上！）';
 
       setState((prev) => {
@@ -524,6 +540,8 @@ export function useGameState() {
 
         return {
           ...prev,
+          gold: prev.gold + testGold,
+          totalGoldEarned: prev.totalGoldEarned + testGold,
           elements: nextElements,
           discoveredElements: Array.from(nextDiscovered),
           xp: prev.xp + reward.xp,
@@ -575,9 +593,10 @@ export function useGameState() {
       const isNewDiscovery = !recipe.isComposite && !prevEntry;
       const isNewIsotopeDiscovery = !recipe.isComposite && isIsotope && !(prevEntry?.isotope);
 
+      // 合成XPは控えめ（毎日の頑張り80 : ポチポチ20）
       const xpGained = Math.max(
-        10,
-        Math.round((20 + recipe.rarity * 12 + (isIsotope ? 30 : 0)) * Math.max(1, timeMultiplier))
+        5,
+        Math.round(6 + recipe.rarity * 4 + (isIsotope ? 12 : 0))
       );
 
       const newItem: InventoryItem = {
