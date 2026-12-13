@@ -453,7 +453,7 @@ export const LabTab: React.FC<LabTabProps> = ({
               <span className="text-emerald-300">💚{labBattleStats.vitality}</span>
               <span className="text-rose-300">⚔️{labBattleStats.power}</span>
               <span className="text-amber-300">⚡{labBattleStats.agility}</span>
-              <span className="text-slate-400">｜本日あと {bossBattlesLeft}/3回</span>
+              <span className="text-slate-400">｜無料 {bossBattlesLeft}/3 ・ 🎟️{state.battleTickets ?? 0}</span>
             </div>
           </div>
           <button

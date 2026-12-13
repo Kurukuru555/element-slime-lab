@@ -19,6 +19,10 @@ import { ParentDashboard } from './components/ParentDashboard';
 import { HelpGuideModal } from './components/HelpGuideModal';
 import { ElementQuizModal } from './components/ElementQuizModal';
 import { BossArenaModal } from './components/BossArenaModal';
+import {
+  UPDATE_NOTICE_STORAGE_KEY,
+  UpdateNoticeModal,
+} from './components/UpdateNoticeModal';
 import { ScarySlimeAlert, ScarySlimeModal } from './components/ScarySlimeModal';
 import { RemoteAuthPayload } from './components/StudyTimerCard';
 import {
@@ -66,7 +70,8 @@ interface ScreenGuardData {
 function formatRewardSummary(
   elements: Partial<Record<ElementId, number>>,
   goldGained: number,
-  xpGained: number
+  xpGained: number,
+  ticketGained = 0
 ): string {
   const elPart = (Object.entries(elements) as [ElementId, number][])
     .filter(([, c]) => c > 0)
@@ -75,10 +80,11 @@ function formatRewardSummary(
   const bonusParts: string[] = [];
   if (goldGained > 0) bonusParts.push(`+${goldGained.toLocaleString()}G`);
   if (xpGained > 0) bonusParts.push(`+${xpGained}XP`);
-  if (!elPart && bonusParts.length === 0) return 'アイテムなし';
+  const ticketPart = ticketGained > 0 ? ' 🎟️バトルチケット×1' : '';
+  if (!elPart && bonusParts.length === 0 && !ticketPart) return 'アイテムなし';
   return `${elPart}${elPart && bonusParts.length > 0 ? ' ' : ''}${
     bonusParts.length > 0 ? `(${bonusParts.join(' / ')})` : ''
-  }`;
+  }${ticketPart}`;
 }
 
 export default function App() {
@@ -141,6 +147,9 @@ export default function App() {
   const [quizOpen, setQuizOpen] = useState(false);
   const [quizMode, setQuizMode] = useState<'popup' | 'dojo'>('popup');
   const [bossArenaOpen, setBossArenaOpen] = useState(false);
+  const [updateNoticeOpen, setUpdateNoticeOpen] = useState(
+    () => !initialParentMode && localStorage.getItem(UPDATE_NOTICE_STORAGE_KEY) !== '1'
+  );
   const [scarySlimeAlert, setScarySlimeAlert] = useState<ScarySlimeAlert | null>(null);
   const lastScaryLineIdxRef = useRef(-1);
   const activeTabRef = useRef<TabId>(activeTab);
@@ -270,13 +279,23 @@ export default function App() {
             Number(p.xpReward ?? 25),
             Number(p.timeMultiplier ?? 1)
           );
-          rewardSummaries[req.id] = formatRewardSummary(res.gained, res.goldGained, res.xpGained);
+          rewardSummaries[req.id] = formatRewardSummary(
+            res.gained,
+            res.goldGained,
+            res.xpGained,
+            res.ticketGained
+          );
         } else if (req.kind === 'study') {
           if (p.mode === 'homework' || p.mode === 'extra') {
             switchStudyMode(p.mode as StudyMode);
           }
           const res = finishStudyTimer(Number(p.elapsedSec ?? 60), Number(p.timeMultiplier ?? 1));
-          rewardSummaries[req.id] = formatRewardSummary(res.gained, res.goldGained, res.xpGained);
+          rewardSummaries[req.id] = formatRewardSummary(
+            res.gained,
+            res.goldGained,
+            res.xpGained,
+            res.ticketGained
+          );
         } else if (req.kind === 'screen') {
           const res = finishScreenTimer(
             Boolean(p.inTime ?? true),
@@ -284,7 +303,7 @@ export default function App() {
             Number(p.extraUsed ?? 0)
           );
           rewardSummaries[req.id] = res.success
-            ? formatRewardSummary(res.gained, res.goldGained, res.xpGained)
+            ? formatRewardSummary(res.gained, res.goldGained, res.xpGained, res.ticketGained)
             : '時間オーバー（アイテムなし）';
         } else if (req.kind === 'test') {
           const score = Number(p.score ?? 80);
@@ -294,7 +313,12 @@ export default function App() {
             Number(p.timeMultiplier ?? 1)
           );
           const testGold = score === 100 ? 2500 : score >= 90 ? 1000 : score >= 80 ? 500 : 0;
-          rewardSummaries[req.id] = formatRewardSummary(res.elements, testGold, res.xp);
+          rewardSummaries[req.id] = formatRewardSummary(
+            res.elements,
+            testGold,
+            res.xp,
+            res.ticketGained
+          );
         }
       } else if (req.status === 'rejected') {
         sound.playError();
@@ -995,6 +1019,22 @@ export default function App() {
             </div>
           </div>
         )}
+
+        {/* 大型アップデートお知らせモーダル */}
+        <UpdateNoticeModal
+          open={updateNoticeOpen}
+          onClose={(dontShowAgain) => {
+            sound.playTap();
+            if (dontShowAgain) {
+              try {
+                localStorage.setItem(UPDATE_NOTICE_STORAGE_KEY, '1');
+              } catch {
+                // Ignore storage errors
+              }
+            }
+            setUpdateNoticeOpen(false);
+          }}
+        />
 
         {/* 9大ボスバトル・アリーナモーダル */}
         <BossArenaModal

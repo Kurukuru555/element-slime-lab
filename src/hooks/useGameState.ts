@@ -53,6 +53,7 @@ export function createInitialState(): GameState {
     defeatedBosses: [],
     bossBattleDate: getTodayKey(),
     bossBattlesToday: 0,
+    battleTickets: 0,
     inventory: [],
     discoveredRecipes: {},
     facilities: {
@@ -295,6 +296,7 @@ export function useGameState() {
       }
 
       const wasDusty = state.isDusty;
+      const ticketGained = Math.random() < 0.2 ? 1 : 0;
 
       setState((prev) => {
         const nextElements = { ...prev.elements };
@@ -311,6 +313,7 @@ export function useGameState() {
           elements: nextElements,
           discoveredElements: Array.from(nextDiscovered),
           xp: prev.xp + xpGained,
+          battleTickets: (prev.battleTickets ?? 0) + ticketGained,
           isDusty: false,
           studyTimer: {
             isRunning: false,
@@ -334,7 +337,7 @@ export function useGameState() {
         sound.playSynthesisSuccess();
       }
 
-      return { minutes, xpGained, goldGained, gained, isBoost, cleanedDust: wasDusty };
+      return { minutes, xpGained, goldGained, gained, isBoost, cleanedDust: wasDusty, ticketGained };
     },
     [state.studyTimer.mode, state.facilities.synthesizer, state.isDusty]
   );
@@ -437,6 +440,7 @@ export function useGameState() {
           goldGained: 0,
           gained: {} as Partial<Record<ElementId, number>>,
           cleanedDust: false,
+          ticketGained: 0,
         };
       }
 
@@ -452,6 +456,7 @@ export function useGameState() {
       const xpGained = Math.max(10, Math.round((isPerfect ? 60 : 35) * Math.max(1, timeMultiplier)));
       const goldGained = Math.round((isPerfect ? 400 : 200) * Math.max(1, timeMultiplier));
       const wasDusty = state.isDusty;
+      const ticketGained = Math.random() < 0.2 ? 1 : 0;
 
       setState((prev) => {
         const nextElements = { ...prev.elements };
@@ -468,6 +473,7 @@ export function useGameState() {
           elements: nextElements,
           discoveredElements: Array.from(nextDiscovered),
           xp: prev.xp + xpGained,
+          battleTickets: (prev.battleTickets ?? 0) + ticketGained,
           isDusty: false,
           screenTimer: {
             isRunning: false,
@@ -488,7 +494,7 @@ export function useGameState() {
       } else {
         sound.playSynthesisSuccess();
       }
-      return { success: true, isPerfect, xpGained, goldGained, gained, cleanedDust: wasDusty };
+      return { success: true, isPerfect, xpGained, goldGained, gained, cleanedDust: wasDusty, ticketGained };
     },
     [state.facilities.synthesizer, state.isDusty]
   );
@@ -499,6 +505,7 @@ export function useGameState() {
       const xpGained = Math.max(5, Math.round(xpReward * timeMultiplier));
       const goldGained = Math.max(80, Math.round(baseCount * 140 * Math.max(1, timeMultiplier)));
       const wasDusty = state.isDusty;
+      const ticketGained = Math.random() < 0.2 ? 1 : 0;
 
       setState((prev) => {
         const nextElements = { ...prev.elements };
@@ -522,6 +529,7 @@ export function useGameState() {
           elements: nextElements,
           discoveredElements: Array.from(nextDiscovered),
           xp: prev.xp + xpGained,
+          battleTickets: (prev.battleTickets ?? 0) + ticketGained,
           isDusty: false, // 掃除完了でホコリ解除
           missionLogDate: today,
           completedMissionsToday: completedToday,
@@ -533,22 +541,25 @@ export function useGameState() {
       });
 
       sound.playSynthesisSuccess();
-      return { gained, xpGained, goldGained, cleanedDust: wasDusty };
+      return { gained, xpGained, goldGained, cleanedDust: wasDusty, ticketGained };
     },
     [state.facilities.synthesizer, state.isDusty]
   );
 
   const submitTestScore = useCallback(
-    (subject: TestSubject, score: number, timeMultiplier: number): TestRewardResult => {
+    (subject: TestSubject, score: number, timeMultiplier: number): TestRewardResult & { ticketGained: number } => {
       const reward = rollTestRewards(score, timeMultiplier);
       const testGold =
         score === 100 ? 2500 : score >= 90 ? 1000 : score >= 80 ? 500 : 0;
+      const ticketGained = score === 100 ? 1 : score >= 80 && Math.random() < 0.2 ? 1 : 0;
 
       const summary =
         Object.keys(reward.elements).length > 0
           ? (Object.entries(reward.elements) as [ElementId, number][])
               .map(([id, c]) => `${ELEMENTS[id].symbol}×${c}`)
-              .join(' ') + (testGold > 0 ? ` (+${testGold.toLocaleString()}G)` : '')
+              .join(' ') +
+            (testGold > 0 ? ` (+${testGold.toLocaleString()}G)` : '') +
+            (ticketGained > 0 ? ' 🎟️チケット×1' : '')
           : 'アイテムなし（次は80点以上！）';
 
       setState((prev) => {
@@ -566,6 +577,7 @@ export function useGameState() {
           elements: nextElements,
           discoveredElements: Array.from(nextDiscovered),
           xp: prev.xp + reward.xp,
+          battleTickets: (prev.battleTickets ?? 0) + ticketGained,
           stats: {
             ...prev.stats,
             totalTests: prev.stats.totalTests + 1,
@@ -592,7 +604,7 @@ export function useGameState() {
         sound.playSynthesisSuccess();
       }
 
-      return reward;
+      return { ...reward, ticketGained };
     },
     []
   );
@@ -942,9 +954,13 @@ export function useGameState() {
       const boss = BOSSES.find((b) => b.id === bossId);
       const today = getTodayKey();
       const usedToday = state.bossBattleDate === today ? state.bossBattlesToday : 0;
-      if (!boss || usedToday >= MAX_BOSS_BATTLES_PER_DAY) {
+      const useTicket = usedToday >= MAX_BOSS_BATTLES_PER_DAY;
+      const ticketsOwned = state.battleTickets ?? 0;
+
+      if (!boss || (useTicket && ticketsOwned <= 0)) {
         return {
           allowed: false,
+          usedTicket: false,
           isFirstClear: false,
           goldGained: 0,
           xpGained: 0,
@@ -959,6 +975,7 @@ export function useGameState() {
 
       setState((prev) => {
         const prevTodayUsed = prev.bossBattleDate === today ? prev.bossBattlesToday : 0;
+        const consumingTicket = prevTodayUsed >= MAX_BOSS_BATTLES_PER_DAY;
         const nextElements = { ...prev.elements };
         const nextDiscovered = new Set(prev.discoveredElements);
         (Object.entries(elementsGained) as [ElementId, number][]).forEach(([id, count]) => {
@@ -981,13 +998,16 @@ export function useGameState() {
           discoveredElements: Array.from(nextDiscovered),
           defeatedBosses: nextDefeated,
           bossBattleDate: today,
-          bossBattlesToday: prevTodayUsed + 1,
+          bossBattlesToday: consumingTicket ? prevTodayUsed : prevTodayUsed + 1,
+          battleTickets: consumingTicket
+            ? Math.max(0, (prev.battleTickets ?? 0) - 1)
+            : (prev.battleTickets ?? 0),
         };
       });
 
-      return { allowed: true, isFirstClear, goldGained, xpGained, elementsGained };
+      return { allowed: true, usedTicket: useTicket, isFirstClear, goldGained, xpGained, elementsGained };
     },
-    [state.bossBattleDate, state.bossBattlesToday, state.defeatedBosses]
+    [state.bossBattleDate, state.bossBattlesToday, state.battleTickets, state.defeatedBosses]
   );
 
   const deductGold = useCallback((amount: number) => {

@@ -62,6 +62,7 @@ export const BossArenaModal: React.FC<BossArenaModalProps> = ({
   const today = getTodayKey();
   const battlesUsedToday = state.bossBattleDate === today ? state.bossBattlesToday : 0;
   const remainingToday = Math.max(0, MAX_BOSS_BATTLES_PER_DAY - battlesUsedToday);
+  const ticketsOwned = state.battleTickets ?? 0;
 
   // Auto-advance battle turns one step every 800ms
   useEffect(() => {
@@ -119,7 +120,7 @@ export const BossArenaModal: React.FC<BossArenaModalProps> = ({
       sound.playError();
       return;
     }
-    if (remainingToday <= 0) {
+    if (remainingToday <= 0 && ticketsOwned <= 0) {
       sound.playError();
       return;
     }
@@ -350,9 +351,14 @@ export const BossArenaModal: React.FC<BossArenaModalProps> = ({
                     {labStats.total.toLocaleString()}
                   </span>
                 </span>
-                <span className="px-2 py-0.5 rounded-lg bg-slate-900 border border-slate-700 text-[10px] font-black text-cyan-200">
-                  本日あと {remainingToday}/{MAX_BOSS_BATTLES_PER_DAY} 回
-                </span>
+                <div className="flex items-center gap-1">
+                  <span className="px-2 py-0.5 rounded-lg bg-slate-900 border border-slate-700 text-[10px] font-black text-cyan-200">
+                    無料 {remainingToday}/{MAX_BOSS_BATTLES_PER_DAY}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-lg bg-amber-500/15 border border-amber-400/50 text-[10px] font-black text-amber-200">
+                    🎟️ {ticketsOwned}枚
+                  </span>
+                </div>
               </div>
 
               <div className="grid grid-cols-3 gap-1.5 text-center">
@@ -391,7 +397,7 @@ export const BossArenaModal: React.FC<BossArenaModalProps> = ({
               {BOSSES.map((boss) => {
                 const unlocked = rank.current.level >= boss.unlockLevel;
                 const defeated = state.defeatedBosses.includes(boss.id);
-                const canFight = unlocked && remainingToday > 0;
+                const canFight = unlocked && (remainingToday > 0 || ticketsOwned > 0);
                 const ratio = labStats.total / Math.max(1, boss.recommendedPower);
                 const chanceHint =
                   ratio >= 1.25
@@ -465,7 +471,13 @@ export const BossArenaModal: React.FC<BossArenaModalProps> = ({
                           : 'bg-slate-800 text-slate-500 cursor-not-allowed'
                       }`}
                     >
-                      {!unlocked ? `Lv.${boss.unlockLevel}` : remainingToday <= 0 ? '明日また' : '戦う！'}
+                      {!unlocked
+                        ? `Lv.${boss.unlockLevel}`
+                        : remainingToday > 0
+                        ? '戦う！'
+                        : ticketsOwned > 0
+                        ? '🎟️戦う！'
+                        : '明日また'}
                     </button>
                   </div>
                 );

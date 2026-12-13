@@ -164,6 +164,7 @@ export interface GameState {
   defeatedBosses: string[];
   bossBattleDate: string;
   bossBattlesToday: number;
+  battleTickets: number;
   inventory: InventoryItem[];
   discoveredRecipes: Record<string, { normal: boolean; isotope: boolean }>;
   facilities: Record<FacilityId, number>;
