@@ -812,6 +812,15 @@ export function useGameState() {
     [state.gold, state.discoveredElements]
   );
 
+  const rewardQuizCorrect = useCallback((gold: number, xp: number) => {
+    setState((prev) => ({
+      ...prev,
+      gold: prev.gold + gold,
+      totalGoldEarned: prev.totalGoldEarned + gold,
+      xp: prev.xp + xp,
+    }));
+  }, []);
+
   const claimAchievement = useCallback((achievementId: string): number => {
     const ach = ACHIEVEMENTS.find((a) => a.id === achievementId);
     if (!ach) return 0;
@@ -910,6 +919,7 @@ export function useGameState() {
     upgradeFacility,
     buyElement,
     rollElementGacha,
+    rewardQuizCorrect,
     claimAchievement,
     debugRefillAllElements,
     debugAddGold,

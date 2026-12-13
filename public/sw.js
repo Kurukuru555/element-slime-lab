@@ -1,4 +1,4 @@
-const CACHE_NAME = 'element-slime-lab-v1.7.0';
+const CACHE_NAME = 'element-slime-lab-v1.8.0';
 const ASSETS = ['./', './index.html', './manifest.json', './icon.svg'];
 
 self.addEventListener('install', (event) => {

@@ -15,6 +15,7 @@ import { DebugPanel } from './components/DebugPanel';
 import { ParentPinModal } from './components/ParentPinModal';
 import { ParentDashboard } from './components/ParentDashboard';
 import { HelpGuideModal } from './components/HelpGuideModal';
+import { ElementQuizModal } from './components/ElementQuizModal';
 import { RemoteAuthPayload } from './components/StudyTimerCard';
 import {
   claimRemoteApprovals,
@@ -56,6 +57,7 @@ export default function App() {
     upgradeFacility,
     buyElement,
     rollElementGacha,
+    rewardQuizCorrect,
     claimAchievement,
     debugRefillAllElements,
     debugAddGold,
@@ -83,6 +85,7 @@ export default function App() {
   const [tick, setTick] = useState(0);
   const [synthesisOutcome, setSynthesisOutcome] = useState<SynthesisOutcome | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [quizOpen, setQuizOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [parentMessageCard, setParentMessageCard] = useState<{
     approved: boolean;
@@ -295,6 +298,34 @@ export default function App() {
     const id = window.setInterval(() => setTick((t) => t + 1), 30000);
     return () => window.clearInterval(id);
   }, []);
+
+  // Pop up a fun element quiz every ~3 minutes while playing (non-intrusive)
+  useEffect(() => {
+    if (showParentDashboard) return;
+    const QUIZ_INTERVAL_MS = 3 * 60 * 1000;
+    const id = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      if (
+        synthesisOutcome ||
+        pinModalOpen ||
+        helpOpen ||
+        parentMessageCard ||
+        quizOpen
+      ) {
+        return;
+      }
+      sound.playSelectElement();
+      setQuizOpen(true);
+    }, QUIZ_INTERVAL_MS);
+    return () => window.clearInterval(id);
+  }, [
+    showParentDashboard,
+    synthesisOutcome,
+    pinModalOpen,
+    helpOpen,
+    parentMessageCard,
+    quizOpen,
+  ]);
 
   const timeInfo = useMemo(
     () => getTimeMultiplierInfo(overrideHour),
@@ -595,6 +626,17 @@ export default function App() {
 
         {/* 子ども用ワクワクあそびかたガイド */}
         <HelpGuideModal open={helpOpen} onClose={() => setHelpOpen(false)} />
+
+        {/* 3分おき抜き打ち元素クイズ */}
+        <ElementQuizModal
+          open={quizOpen}
+          discoveredElements={state.discoveredElements}
+          onReward={(gold, xp) => {
+            rewardQuizCorrect(gold, xp);
+            showToast(`⚡ 元素クイズ正解！ +${gold} G ＆ +${xp} XP ゲット！`);
+          }}
+          onClose={() => setQuizOpen(false)}
+        />
 
         {/* 親からのコメント付きお祝い／メッセージカード */}
         {parentMessageCard && (
