@@ -48,7 +48,7 @@ export const ScreenTimerCard: React.FC<ScreenTimerCardProps> = ({
   const [now, setNow] = useState(Date.now());
   const [showTimeEditor, setShowTimeEditor] = useState(false);
   const [customMin, setCustomMin] = useState(String(timer.limitMinutes));
-  const alertedRef = useRef(false);
+  const lastAlarmStepRef = useRef(-1);
 
   useEffect(() => {
     setCustomMin(String(timer.limitMinutes));
@@ -67,15 +67,20 @@ export const ScreenTimerCard: React.FC<ScreenTimerCardProps> = ({
   const isLowTime = !isOvertime && currentRemainingSec <= 5 * 60 && currentRemainingSec < timer.limitMinutes * 60;
   const hasStarted = timer.isRunning || currentRemainingSec < timer.limitMinutes * 60;
 
-  // Play alert once when crossing 0
+  // Play alarm at 00:00 and then every 5 minutes until stopped/paused/finished
   useEffect(() => {
-    if (isOvertime && !alertedRef.current) {
-      alertedRef.current = true;
-      sound.playError();
-    } else if (!isOvertime) {
-      alertedRef.current = false;
+    if (!isOvertime) {
+      lastAlarmStepRef.current = -1;
+      return;
     }
-  }, [isOvertime]);
+    if (!timer.isRunning) return;
+    const overtimeSec = Math.abs(currentRemainingSec);
+    const alarmStep = Math.floor(overtimeSec / (5 * 60)); // 0 at 00:00, 1 at +05:00, 2 at +10:00...
+    if (alarmStep > lastAlarmStepRef.current) {
+      lastAlarmStepRef.current = alarmStep;
+      sound.playTimerAlarm();
+    }
+  }, [isOvertime, timer.isRunning, currentRemainingSec]);
 
   const absSec = Math.abs(currentRemainingSec);
   const mm = Math.floor(absSec / 60);
@@ -253,7 +258,7 @@ export const ScreenTimerCard: React.FC<ScreenTimerCardProps> = ({
           {isOvertime ? (
             <span className="text-rose-300 flex items-center gap-1">
               <AlertTriangle className="w-3.5 h-3.5" />
-              時間オーバー！今すぐやめて「おわった！」を押そう
+              時間オーバー！止めるまで5分ごとに鳴るよ
             </span>
           ) : isLowTime ? (
             <span className="text-amber-300">もうすぐ時間だよ！キリのいいところで終わろう！</span>

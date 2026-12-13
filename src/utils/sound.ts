@@ -110,6 +110,21 @@ class SoundEngine {
     this.playTone(220, 0.14, 'sawtooth', 0.08, 0, 165);
     this.playTone(165, 0.18, 'sawtooth', 0.08, 0.12, 130);
   }
+
+  playTimerAlarm() {
+    // 気づきやすい「ピピピピッ！」4連アラーム音
+    const times = [0, 0.14, 0.28, 0.42];
+    times.forEach((t, idx) => {
+      this.playTone(idx === 3 ? 1174.66 : 987.77, idx === 3 ? 0.28 : 0.1, 'square', 0.12, t);
+    });
+    if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+      try {
+        navigator.vibrate([180, 90, 180, 90, 260]);
+      } catch {
+        // ignore unsupported vibrate
+      }
+    }
+  }
 }
 
 export const sound = new SoundEngine();
