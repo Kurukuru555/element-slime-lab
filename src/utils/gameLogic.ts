@@ -15,9 +15,9 @@ export interface TimeMultiplierInfo {
 /**
  * 時間帯による報酬倍率カーブ:
  * - 6:00 〜 17:00: 2.00倍（ピークタイム）
- * - 17:00 〜 20:00: 2.00倍 → 1.00倍 へ線形減衰
- * - 20:00 〜 21:00: 1.00倍 → 0.00倍 へ急減衰
- * - 21:00 〜 翌5:59: 0.00倍（おやすみタイム：実験・ミッション受付停止）
+ * - 17:00 〜 21:00: 2.00倍 → 1.00倍 へ線形減衰
+ * - 21:00 〜 22:00: 1.00倍 → 0.00倍 へ急減衰
+ * - 22:00 〜 翌5:59: 0.00倍（おやすみタイム：実験・ミッション受付停止）
  */
 export function getTimeMultiplierInfo(overrideHourFloat: number | null): TimeMultiplierInfo {
   let hourFloat: number;
@@ -43,8 +43,8 @@ export function getTimeMultiplierInfo(overrideHourFloat: number | null): TimeMul
     };
   }
 
-  if (hourFloat >= 17 && hourFloat < 20) {
-    const ratio = (hourFloat - 17) / 3; // 0..1
+  if (hourFloat >= 17 && hourFloat < 21) {
+    const ratio = (hourFloat - 17) / 4; // 0..1
     const multiplier = Math.max(1.0, Number((2.0 - ratio * 1.0).toFixed(2)));
     return {
       hourFloat,
@@ -56,8 +56,8 @@ export function getTimeMultiplierInfo(overrideHourFloat: number | null): TimeMul
     };
   }
 
-  if (hourFloat >= 20 && hourFloat < 21) {
-    const ratio = hourFloat - 20; // 0..1
+  if (hourFloat >= 21 && hourFloat < 22) {
+    const ratio = hourFloat - 21; // 0..1
     const multiplier = Math.max(0.05, Number((1.0 - ratio * 1.0).toFixed(2)));
     return {
       hourFloat,
@@ -73,7 +73,7 @@ export function getTimeMultiplierInfo(overrideHourFloat: number | null): TimeMul
     hourFloat,
     multiplier: 0.0,
     isSleepTime: true,
-    label: 'おやすみタイム（21:00〜5:59）',
+    label: 'おやすみタイム（22:00〜5:59）',
     colorClass: 'text-indigo-300',
     timeText,
   };

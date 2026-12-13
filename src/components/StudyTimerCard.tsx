@@ -80,7 +80,7 @@ export const StudyTimerCard: React.FC<StudyTimerCardProps> = ({
     if (elapsedSec <= 0) return;
     if (isSleep) {
       sound.playError();
-      onNotify('21:00〜5:59はおやすみタイム！朝6時以降に受け取ろう');
+      onNotify('22:00〜5:59はおやすみタイム！朝6時以降に受け取ろう');
       return;
     }
     const modeLabel = isBoost ? '宿題以外の勉強（1.5倍ブースト）' : '学校の宿題';

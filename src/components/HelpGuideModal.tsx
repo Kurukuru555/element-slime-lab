@@ -107,7 +107,7 @@ const PAGES = [
         <div className="p-3 rounded-2xl bg-emerald-500/15 border border-emerald-400/45">
           <div className="font-black text-emerald-300">☀️ あさ6時〜ゆうがた5時（17:00）は 2.0倍！</div>
           <p className="text-slate-100 mt-0.5 leading-relaxed">
-            17:00まではごほうびが<strong>2倍のゴールデンタイム</strong>！17時をすぎると少しずつ減って、<strong>夜9時（21:00）はおやすみタイム</strong>になるよ。
+            17:00まではごほうびが<strong>2倍のゴールデンタイム</strong>！17時をすぎると少しずつ減って、<strong>夜10時（22:00）はおやすみタイム</strong>になるよ。
           </p>
         </div>
 

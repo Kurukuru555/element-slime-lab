@@ -119,7 +119,7 @@ export const ScreenTimerCard: React.FC<ScreenTimerCardProps> = ({
   const handleFinishClick = () => {
     if (isSleep) {
       sound.playError();
-      onNotify('21:00〜5:59はおやすみタイム！朝6時以降に確認しよう');
+      onNotify('22:00〜5:59はおやすみタイム！朝6時以降に確認しよう');
       return;
     }
     const inTime = !isOvertime;

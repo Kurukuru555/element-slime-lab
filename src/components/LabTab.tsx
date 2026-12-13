@@ -123,7 +123,7 @@ export const LabTab: React.FC<LabTabProps> = ({
     if (isMixing) return;
     if (isSleep) {
       sound.playError();
-      onNotify('21:00〜5:59はおやすみタイム！あした朝6時から実験しよう！');
+      onNotify('22:00〜5:59はおやすみタイム！あした朝6時から実験しよう！');
       return;
     }
     if (getAvailableCount(id) <= 0) {
@@ -170,7 +170,7 @@ export const LabTab: React.FC<LabTabProps> = ({
   const handleMissionClick = (missionId: string, missionTitle: string, baseCount: number, xpReward: number) => {
     if (isSleep) {
       sound.playError();
-      onNotify('21:00〜5:59はおやすみタイム！ミッションは朝6時から受付だよ');
+      onNotify('22:00〜5:59はおやすみタイム！ミッションは朝6時から受付だよ');
       return;
     }
     onRequireParentAuth(
@@ -250,7 +250,7 @@ export const LabTab: React.FC<LabTabProps> = ({
             <Moon className="w-6 h-6 text-indigo-300" />
           </div>
           <div>
-            <h2 className="text-sm font-black text-indigo-100">おやすみタイム中（21:00〜翌5:59）</h2>
+            <h2 className="text-sm font-black text-indigo-100">おやすみタイム中（22:00〜翌5:59）</h2>
             <p className="text-xs text-indigo-200/80 mt-0.5 leading-relaxed">
               研究所はただいまスリープモード。ぐっすり寝て、朝6:00からの2.0倍ゴールデンタイムに実験しよう！（図鑑やショップはいつでも見られるよ）
             </p>
