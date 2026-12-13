@@ -269,7 +269,7 @@ export async function onRequest(context: {
     const pushRes = await sendPushList(
       data.parentPushSubs,
       {
-        title: `🧪 スライム研究所：${title}`,
+        title: `🧪 元素スライム研究所：${title}`,
         body: `${detail}\nタップして承認画面を開けます`,
         url: parentUrl,
       },
@@ -419,7 +419,7 @@ export async function onRequest(context: {
 
   // 7. Send info notification to parent (e.g. game/TV timer started)
   if (action === 'notifyParent') {
-    const title = String(body.title ?? 'スライム研究所のお知らせ').slice(0, 80);
+    const title = String(body.title ?? '元素スライム研究所のお知らせ').slice(0, 80);
     const msgBody = String(body.body ?? '').slice(0, 160);
     const parentUrl = `${siteOrigin}/?parent=1&family=${encodeURIComponent(familyId)}`;
     const pushRes = await sendPushList(
@@ -451,7 +451,7 @@ export async function onRequest(context: {
     const pushRes = await sendPushList(
       target === 'child' ? data.childPushSubs : data.parentPushSubs,
       {
-        title: '🧪 スライム研究所 テスト通知',
+        title: '🧪 元素スライム研究所 テスト通知',
         body:
           target === 'child'
             ? '子どもスマホへのプッシュ通知が届いたよ！'

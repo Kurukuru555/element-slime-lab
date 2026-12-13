@@ -80,7 +80,7 @@ export default function App() {
 
   // Set page title for PWA Add-to-Home-Screen label
   useEffect(() => {
-    document.title = showParentDashboard ? 'スライム研究所（おや）' : 'スライム研究所';
+    document.title = showParentDashboard ? '元素スライム研究所（おや）' : '元素スライム研究所';
   }, [showParentDashboard]);
   const [activeTab, setActiveTab] = useState<TabId>('lab');
   const [overrideHour, setOverrideHour] = useState<number | null>(null);

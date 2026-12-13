@@ -1,4 +1,4 @@
-const CACHE_NAME = 'element-slime-lab-v2.2.6';
+const CACHE_NAME = 'element-slime-lab-v2.2.7';
 const ASSETS = ['./', './index.html', './manifest.json', './icon.svg'];
 
 self.addEventListener('install', (event) => {
@@ -35,7 +35,7 @@ self.addEventListener('fetch', (event) => {
 // Native Web Push notification handler (no external app required!)
 self.addEventListener('push', (event) => {
   let data = {
-    title: '🧪 スライム研究所',
+    title: '🧪 元素スライム研究所',
     body: 'あたらしいお知らせがあるよ！',
     url: '/',
   };

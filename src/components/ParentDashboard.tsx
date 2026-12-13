@@ -59,9 +59,12 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
   const [familyId, setFamilyId] = useState(
     () => localStorage.getItem(SAVED_FAMILY_KEY) || initialFamilyId
   );
-  const [parentName, setParentName] = useState(
-    () => localStorage.getItem(SAVED_PARENT_NAME_KEY) || 'ママ'
-  );
+  const [parentName, setParentName] = useState(() => {
+    const saved = localStorage.getItem(SAVED_PARENT_NAME_KEY);
+    if (saved === 'ママ') return '母';
+    if (saved === 'パパ') return '父';
+    return saved || '母';
+  });
   const [missionsDraft, setMissionsDraft] = useState<MissionMaster[]>(() => [...DAILY_MISSIONS]);
   const [missionsLoaded, setMissionsLoaded] = useState(false);
   const [newMissionTitle, setNewMissionTitle] = useState('');
@@ -384,7 +387,7 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
             </div>
             <div>
               <h1 className="text-base font-black text-white flex items-center gap-1.5">
-                スライム研究所・おや画面
+                元素スライム研究所・おや画面
                 <span className="text-[10px] font-mono text-slate-400 font-normal">
                   {APP_VERSION}
                 </span>
@@ -484,7 +487,7 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
               </div>
             )}
 
-            {/* このスマホはだれ？（パパ・ママ切替） */}
+            {/* このスマホはだれ？（父・母切替） */}
             <section className="rounded-3xl p-3.5 bg-slate-900/95 border border-slate-700 space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-black text-amber-300 flex items-center gap-1.5">
@@ -493,7 +496,7 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
                 </span>
               </div>
               <div className="flex items-center gap-1.5">
-                {['ママ', 'パパ'].map((preset) => (
+                {['母', '父'].map((preset) => (
                   <button
                     key={preset}
                     type="button"
@@ -507,7 +510,7 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
                         : 'bg-slate-950 text-slate-300 border-slate-700'
                     }`}
                   >
-                    {preset === 'ママ' ? '👩 ママ' : '👨 パパ'}
+                    {preset === '母' ? '👩 母' : '👨 父'}
                   </button>
                 ))}
                 <input

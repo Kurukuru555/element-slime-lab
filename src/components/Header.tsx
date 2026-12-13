@@ -41,7 +41,7 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
           <div className="flex items-baseline gap-1.5 min-w-0">
             <h1 className="text-base font-black tracking-tight text-white leading-tight truncate">
-              スライム研究所
+              元素スライム研究所
             </h1>
             <span className="text-[10px] font-mono text-slate-400 shrink-0">{APP_VERSION}</span>
           </div>

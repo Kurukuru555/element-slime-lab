@@ -12,7 +12,7 @@ const PAGES = [
     id: 'basics',
     tab: 'あそびかた',
     emoji: '🧪',
-    title: 'ようこそ！スライム研究所へ！',
+    title: 'ようこそ！元素スライム研究所へ！',
     subtitle: 'きみも今日から「かがく博士」だ！',
     accent: 'from-cyan-400 to-emerald-400',
     content: (
