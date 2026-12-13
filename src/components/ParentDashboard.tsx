@@ -93,6 +93,8 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
   const [childTopic, setChildTopic] = useState('');
   const [screenMin, setScreenMin] = useState('30');
   const [newPin, setNewPin] = useState('');
+  const [childNameInput, setChildNameInput] = useState('こども');
+  const [childNameLoaded, setChildNameLoaded] = useState(false);
   const [subscribingPush, setSubscribingPush] = useState(false);
   const [chatInput, setChatInput] = useState('');
   const [sendingChat, setSendingChat] = useState(false);
@@ -168,6 +170,10 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
       setParentTopic((prev) => (prev === '' ? data.parentNtfyTopic : prev));
       setChildTopic((prev) => (prev === '' ? data.childNtfyTopic : prev));
       setScreenMin(String(data.screenLimitMinutes));
+      if (!childNameLoaded) {
+        setChildNameInput(data.childName || 'こども');
+        setChildNameLoaded(true);
+      }
       if (!missionsLoaded) {
         setMissionsDraft(
           data.customMissions && data.customMissions.length > 0
@@ -177,7 +183,7 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
         setMissionsLoaded(true);
       }
     }
-  }, [familyId, missionsLoaded]);
+  }, [familyId, missionsLoaded, childNameLoaded]);
 
   // Auto-login on parent's own smartphone if saved PIN exists
   useEffect(() => {
@@ -325,6 +331,25 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
     setNewMissionTitle('');
     setNewMissionDesc('');
     sound.playTap();
+  };
+
+  const handleSaveChildName = async () => {
+    if (!verifiedPin) return;
+    const clean = childNameInput.trim().slice(0, 16) || 'こども';
+    const res = await updateRemoteFamilySettings({
+      familyId,
+      pin: verifiedPin,
+      childName: clean,
+    });
+    if (res.ok && res.family) {
+      setFamilyData(res.family);
+      setChildNameInput(res.family.childName || clean);
+      sound.playUpgrade();
+      setStatusMsg(`👦 こどもの名前を「${res.family.childName || clean}」に保存しました！`);
+    } else {
+      sound.playError();
+      setStatusMsg(res.error || '名前の保存に失敗しました');
+    }
   };
 
   const handleSaveSettings = async (e: React.FormEvent) => {
@@ -667,6 +692,31 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
                         </p>
                       ) : (
                         (familyData?.messages ?? []).slice(-20).map((m) => {
+                          if (m.senderRole === 'system') {
+                            const isApprovedLog = m.text.startsWith('✅');
+                            const isRejectedLog = m.text.startsWith('❌');
+                            return (
+                              <div key={m.id} className="flex justify-center py-0.5">
+                                <div
+                                  className={`px-2.5 py-1 rounded-xl border text-[10px] font-bold text-center max-w-[95%] leading-snug ${
+                                    isApprovedLog
+                                      ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-200'
+                                      : isRejectedLog
+                                      ? 'bg-rose-950/60 border-rose-500/40 text-rose-200'
+                                      : 'bg-slate-900/90 border-cyan-500/35 text-cyan-200'
+                                  }`}
+                                >
+                                  <span>{m.text}</span>
+                                  <span className="ml-1.5 text-[9px] opacity-65 font-mono">
+                                    {new Date(m.createdAt).toLocaleTimeString('ja-JP', {
+                                      hour: '2-digit',
+                                      minute: '2-digit',
+                                    })}
+                                  </span>
+                                </div>
+                              </div>
+                            );
+                          }
                           const isParentMsg = m.senderRole === 'parent';
                           return (
                             <div
@@ -852,6 +902,30 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
                       placeholder="自由入力"
                       className="flex-1 px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white outline-none focus:border-amber-400"
                     />
+                  </div>
+
+                  {/* こどもの名前設定 */}
+                  <div className="pt-2.5 mt-1 border-t border-slate-800 space-y-1.5">
+                    <div className="text-xs font-black text-cyan-300">
+                      👦 こどもの名前（チャットや承認ログに表示）
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        value={childNameInput}
+                        onChange={(e) => setChildNameInput(e.target.value)}
+                        maxLength={16}
+                        placeholder="例：ゆうた"
+                        className="flex-1 px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white outline-none focus:border-cyan-400"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleSaveChildName}
+                        className="px-3.5 py-1.5 rounded-xl bg-cyan-400 text-slate-950 text-xs font-black shrink-0 active:scale-95 transition"
+                      >
+                        保存
+                      </button>
+                    </div>
                   </div>
                 </section>
 

@@ -43,7 +43,7 @@ interface ApprovalRequest {
 
 interface FamilyChatMessage {
   id: string;
-  senderRole: 'parent' | 'child';
+  senderRole: 'parent' | 'child' | 'system';
   senderName: string;
   text: string;
   createdAt: number;
@@ -51,6 +51,7 @@ interface FamilyChatMessage {
 
 interface FamilyData {
   familyId: string;
+  childName?: string;
   parentPin: string;
   screenLimitMinutes: number;
   parentNtfyTopic: string;
@@ -116,6 +117,7 @@ async function sendPushList(
 function defaultFamilyData(familyId: string): FamilyData {
   return {
     familyId,
+    childName: 'こども',
     parentPin: '1234',
     screenLimitMinutes: 30,
     parentNtfyTopic: '',
@@ -131,6 +133,7 @@ function defaultFamilyData(familyId: string): FamilyData {
 function toPublicFamilyResponse(data: FamilyData, vapidPublicKey: string) {
   return {
     familyId: data.familyId,
+    childName: data.childName || 'こども',
     screenLimitMinutes: data.screenLimitMinutes,
     parentNtfyTopic: data.parentNtfyTopic,
     childNtfyTopic: data.childNtfyTopic,
@@ -264,6 +267,18 @@ export async function onRequest(context: {
     };
 
     data.requests = [newReq, ...data.requests].slice(0, 40);
+    const childName = data.childName || 'こども';
+    const prevMsgs = Array.isArray(data.messages) ? data.messages : [];
+    data.messages = [
+      ...prevMsgs,
+      {
+        id: `sys_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        senderRole: 'system',
+        senderName: 'きろく',
+        text: `📩 ${childName}が「${title}」の承認をいらいしました`,
+        createdAt: Date.now(),
+      },
+    ].slice(-20);
     data.updatedAt = Date.now();
 
     const parentUrl = `${siteOrigin}/?parent=1&family=${encodeURIComponent(familyId)}`;
@@ -313,6 +328,21 @@ export async function onRequest(context: {
     if (parentComment) {
       target.parentComment = parentComment;
     }
+    const prevMsgs = Array.isArray(data.messages) ? data.messages : [];
+    const decisionText =
+      decision === 'approved'
+        ? `✅ ${decidedBy}が「${target.title}」を承認しました${parentComment ? `（💬${parentComment}）` : ''}`
+        : `❌ ${decidedBy}が「${target.title}」を却下しました${parentComment ? `（💬${parentComment}）` : ''}`;
+    data.messages = [
+      ...prevMsgs,
+      {
+        id: `sys_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        senderRole: 'system',
+        senderName: 'きろく',
+        text: decisionText,
+        createdAt: Date.now(),
+      },
+    ].slice(-20);
     data.updatedAt = Date.now();
 
     const childUrl = `${siteOrigin}/`;
@@ -374,6 +404,10 @@ export async function onRequest(context: {
       return Response.json({ error: '暗証番号がちがいます' }, { status: 401 });
     }
 
+    if (typeof body.childName === 'string') {
+      const cleanName = body.childName.trim().slice(0, 16);
+      data.childName = cleanName || 'こども';
+    }
     if (typeof body.newPin === 'string' && /^\d{4}$/.test(body.newPin)) {
       data.parentPin = body.newPin;
     }

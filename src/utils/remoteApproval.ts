@@ -20,7 +20,7 @@ export interface RemoteApprovalRequest {
 
 export interface RemoteChatMessage {
   id: string;
-  senderRole: 'parent' | 'child';
+  senderRole: 'parent' | 'child' | 'system';
   senderName: string;
   text: string;
   createdAt: number;
@@ -28,6 +28,7 @@ export interface RemoteChatMessage {
 
 export interface RemoteFamilyState {
   familyId: string;
+  childName?: string;
   screenLimitMinutes: number;
   parentNtfyTopic: string;
   childNtfyTopic: string;
@@ -222,6 +223,7 @@ export async function claimRemoteApprovals(
 export async function updateRemoteFamilySettings(params: {
   familyId: string;
   pin: string;
+  childName?: string;
   newPin?: string;
   screenLimitMinutes?: number;
   parentNtfyTopic?: string;

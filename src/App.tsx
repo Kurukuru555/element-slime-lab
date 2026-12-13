@@ -150,6 +150,7 @@ export default function App() {
   const [pendingRemoteList, setPendingRemoteList] = useState<RemoteApprovalRequest[]>([]);
   const [remoteRequests, setRemoteRequests] = useState<RemoteApprovalRequest[]>([]);
   const [remoteMessages, setRemoteMessages] = useState<RemoteChatMessage[]>([]);
+  const [childName, setChildName] = useState('こども');
   const [sendingRemote, setSendingRemote] = useState(false);
   const [childPushEnabled, setChildPushEnabled] = useState(
     () => typeof Notification !== 'undefined' && Notification.permission === 'granted'
@@ -222,6 +223,9 @@ export default function App() {
     setPendingRemoteList(pending);
     setRemoteRequests(data.requests);
     setRemoteMessages(data.messages ?? []);
+    if (data.childName) {
+      setChildName(data.childName);
+    }
 
     const readyToProcess = data.requests.filter(
       (r) =>
@@ -792,7 +796,7 @@ export default function App() {
                 const res = await sendRemoteChatMessage({
                   familyId: state.familyId,
                   senderRole: 'child',
-                  senderName: 'こども',
+                  senderName: childName,
                   text,
                 });
                 if (res.ok && res.family) {

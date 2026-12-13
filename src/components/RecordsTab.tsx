@@ -129,6 +129,31 @@ export const RecordsTab: React.FC<RecordsTabProps> = ({
               </p>
             ) : (
               remoteMessages.slice(-20).map((m) => {
+                if (m.senderRole === 'system') {
+                  const isApprovedLog = m.text.startsWith('✅');
+                  const isRejectedLog = m.text.startsWith('❌');
+                  return (
+                    <div key={m.id} className="flex justify-center py-0.5">
+                      <div
+                        className={`px-2.5 py-1 rounded-xl border text-[10px] font-bold text-center max-w-[95%] leading-snug ${
+                          isApprovedLog
+                            ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-200'
+                            : isRejectedLog
+                            ? 'bg-rose-950/60 border-rose-500/40 text-rose-200'
+                            : 'bg-slate-900/90 border-cyan-500/35 text-cyan-200'
+                        }`}
+                      >
+                        <span>{m.text}</span>
+                        <span className="ml-1.5 text-[9px] opacity-65 font-mono">
+                          {new Date(m.createdAt).toLocaleTimeString('ja-JP', {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                }
                 const isChildMsg = m.senderRole === 'child';
                 return (
                   <div
