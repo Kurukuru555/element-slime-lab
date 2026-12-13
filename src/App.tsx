@@ -59,12 +59,21 @@ export default function App() {
     resetGame,
   } = useGameState();
 
-  // Check URL query for ?parent=1&family=XXXX
+  // Check URL query for ?parent=1&family=XXXX or saved parent-device PWA mode
   const urlParams = useMemo(() => new URLSearchParams(window.location.search), []);
-  const initialParentMode = urlParams.get('parent') === '1';
+  const initialParentMode =
+    urlParams.get('parent') === '1' || localStorage.getItem('slime_lab_parent_device') === '1';
   const urlFamily = urlParams.get('family');
 
+  const [isParentDeviceMode, setIsParentDeviceMode] = useState(
+    () => localStorage.getItem('slime_lab_parent_device') === '1'
+  );
   const [showParentDashboard, setShowParentDashboard] = useState(initialParentMode);
+
+  // Set page title for PWA Add-to-Home-Screen label
+  useEffect(() => {
+    document.title = showParentDashboard ? 'スライム研究所（おや）' : 'スライム研究所';
+  }, [showParentDashboard]);
   const [activeTab, setActiveTab] = useState<TabId>('lab');
   const [overrideHour, setOverrideHour] = useState<number | null>(null);
   const [tick, setTick] = useState(0);
@@ -328,12 +337,22 @@ export default function App() {
     showToast(res.message);
   };
 
-  // Render Parent Dashboard if ?parent=1 or opened from settings
+  // Render Parent Dashboard if ?parent=1 or saved parent-device mode or opened from settings
   if (showParentDashboard) {
     return (
       <ParentDashboard
         initialFamilyId={urlFamily || state.familyId}
         localPin={state.parentPin}
+        isParentDeviceMode={isParentDeviceMode}
+        onToggleParentDeviceMode={(enabled, famId) => {
+          setIsParentDeviceMode(enabled);
+          setFamilyId(famId);
+          if (enabled) {
+            localStorage.setItem('slime_lab_parent_device', '1');
+          } else {
+            localStorage.removeItem('slime_lab_parent_device');
+          }
+        }}
         onSyncLocalPin={updateParentPin}
         onBackToApp={() => {
           setShowParentDashboard(false);

@@ -26,6 +26,8 @@ import { sound } from '../utils/sound';
 interface ParentDashboardProps {
   initialFamilyId: string;
   localPin: string;
+  isParentDeviceMode: boolean;
+  onToggleParentDeviceMode: (enabled: boolean, familyId: string) => void;
   onSyncLocalPin?: (newPin: string) => void;
   onBackToApp?: () => void;
 }
@@ -33,6 +35,8 @@ interface ParentDashboardProps {
 export const ParentDashboard: React.FC<ParentDashboardProps> = ({
   initialFamilyId,
   localPin,
+  isParentDeviceMode,
+  onToggleParentDeviceMode,
   onSyncLocalPin,
   onBackToApp,
 }) => {
@@ -352,24 +356,56 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
               )}
             </section>
 
-            {/* 親スマホ共有URL */}
-            <section className="rounded-3xl p-4 bg-slate-900/95 border border-slate-700 space-y-2">
-              <div className="text-xs font-black text-amber-300">
-                📱 この画面を親のスマホにブックマークしよう
-              </div>
-              <div className="flex items-center gap-2">
-                <input
-                  readOnly
-                  value={parentShareUrl}
-                  className="flex-1 px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-[11px] font-mono text-slate-300"
-                />
+            {/* 親スマホのアプリ化（PWAホーム画面固定）＆共有URL */}
+            <section className="rounded-3xl p-4 bg-slate-900/95 border border-slate-700 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-black text-amber-300">
+                    📱 親のスマホで「おや専用アプリ」化する
+                  </div>
+                  <p className="text-[11px] text-slate-400 mt-0.5 leading-relaxed">
+                    ONにしてから「ホーム画面に追加」すると、次からアイコンをタップするだけで直接おや画面が開きます！
+                  </p>
+                </div>
                 <button
-                  onClick={handleCopyUrl}
-                  className="px-3 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-black flex items-center gap-1 shrink-0 active:scale-95"
+                  type="button"
+                  onClick={() => {
+                    const next = !isParentDeviceMode;
+                    onToggleParentDeviceMode(next, familyId);
+                    setStatusMsg(
+                      next
+                        ? '📱 このスマホをおや専用アプリモードにしました！このまま「ホーム画面に追加」してね！'
+                        : '通常モードに戻しました'
+                    );
+                  }}
+                  className={`shrink-0 px-3 py-2 rounded-xl text-xs font-black border transition active:scale-95 ${
+                    isParentDeviceMode
+                      ? 'bg-emerald-400 text-slate-950 border-emerald-300'
+                      : 'bg-slate-800 text-slate-200 border-slate-600'
+                  }`}
                 >
-                  {copiedUrl ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  {copiedUrl ? 'コピー済' : 'コピー'}
+                  {isParentDeviceMode ? '固定ON' : '固定OFF'}
                 </button>
+              </div>
+
+              <div className="pt-2 border-t border-slate-800 space-y-1.5">
+                <div className="text-[11px] font-bold text-slate-300">
+                  親のスマホに送る専用URL：
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    readOnly
+                    value={parentShareUrl}
+                    className="flex-1 px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-[11px] font-mono text-slate-300"
+                  />
+                  <button
+                    onClick={handleCopyUrl}
+                    className="px-3 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-black flex items-center gap-1 shrink-0 active:scale-95"
+                  >
+                    {copiedUrl ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                    {copiedUrl ? 'コピー済' : 'コピー'}
+                  </button>
+                </div>
               </div>
             </section>
 
