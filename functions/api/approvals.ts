@@ -35,6 +35,7 @@ interface ApprovalRequest {
   createdAt: number;
   decidedAt?: number;
   decidedBy?: string;
+  parentComment?: string;
   payload: Record<string, unknown>;
 }
 
@@ -282,6 +283,7 @@ export async function onRequest(context: {
     const requestId = String(body.requestId ?? '');
     const decision = body.decision === 'approved' ? 'approved' : 'rejected';
     const decidedBy = String(body.decidedBy ?? 'おうちの人').trim().slice(0, 20) || 'おうちの人';
+    const parentComment = String(body.comment ?? '').trim().slice(0, 100);
 
     const target = data.requests.find((r) => r.id === requestId);
     if (!target) {
@@ -294,9 +296,13 @@ export async function onRequest(context: {
     target.status = decision;
     target.decidedAt = Date.now();
     target.decidedBy = decidedBy;
+    if (parentComment) {
+      target.parentComment = parentComment;
+    }
     data.updatedAt = Date.now();
 
     const childUrl = `${siteOrigin}/`;
+    const commentLine = parentComment ? `\n💬「${parentComment}」` : '';
     const pushRes = await sendPushList(
       data.childPushSubs,
       {
@@ -306,8 +312,8 @@ export async function onRequest(context: {
             : `📣 ${decidedBy}からメッセージ！`,
         body:
           decision === 'approved'
-            ? `「${target.title}」のごほうびが届いたよ！タップして受け取ろう！`
-            : `「${target.title}」をもう一度確認してみてね`,
+            ? `「${target.title}」のごほうびが届いたよ！${commentLine}`
+            : `「${target.title}」をもう一度確認してみてね${commentLine}`,
         url: childUrl,
       },
       vapid

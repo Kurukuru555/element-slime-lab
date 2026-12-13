@@ -12,6 +12,7 @@ export interface RemoteApprovalRequest {
   createdAt: number;
   decidedAt?: number;
   decidedBy?: string;
+  parentComment?: string;
   payload: Record<string, unknown>;
 }
 
@@ -163,6 +164,7 @@ export async function decideRemoteApproval(params: {
   requestId: string;
   decision: 'approved' | 'rejected';
   decidedBy?: string;
+  comment?: string;
 }): Promise<{ ok: boolean; error?: string; notifiedChild?: boolean; family?: RemoteFamilyState }> {
   try {
     const res = await fetch(API_PATH, {

@@ -42,6 +42,7 @@ const SAVED_PIN_KEY = 'slime_lab_parent_saved_pin';
 const SAVED_FAMILY_KEY = 'slime_lab_parent_saved_family';
 const SAVED_PARENT_NAME_KEY = 'slime_lab_parent_name';
 const EMOJI_CHOICES = ['⭐', '📖', '🧹', '🎒', '🎹', '🦷', '👟', '🏃', '✏️', '🥗', '🛁', '🐶'];
+const QUICK_COMMENTS = ['すごいね！', 'よくがんばった！', 'ありがとう！', 'さすが博士！'];
 
 export const ParentDashboard: React.FC<ParentDashboardProps> = ({
   initialFamilyId,
@@ -63,6 +64,7 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
   const [newMissionDesc, setNewMissionDesc] = useState('');
   const [newMissionEmoji, setNewMissionEmoji] = useState('⭐');
   const [newMissionCount, setNewMissionCount] = useState(2);
+  const [commentByReqId, setCommentByReqId] = useState<Record<string, string>>({});
   const [pinInput, setPinInput] = useState('');
   const [rememberLogin, setRememberLogin] = useState(true);
   const [autoLoggingIn, setAutoLoggingIn] = useState(
@@ -200,15 +202,22 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
   const handleDecision = async (requestId: string, decision: 'approved' | 'rejected') => {
     if (!verifiedPin) return;
     const approver = parentName.trim() || 'おうちの人';
+    const comment = (commentByReqId[requestId] ?? '').trim();
     const res = await decideRemoteApproval({
       familyId,
       pin: verifiedPin,
       requestId,
       decision,
       decidedBy: approver,
+      comment: comment || undefined,
     });
     if (res.ok && res.family) {
       setFamilyData(res.family);
+      setCommentByReqId((prev) => {
+        const next = { ...prev };
+        delete next[requestId];
+        return next;
+      });
       if (decision === 'approved') {
         sound.playSynthesisSuccess();
         setStatusMsg(
@@ -514,6 +523,35 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
                           })}
                         </p>
                       </div>
+                      {/* 任意のひとことコメント欄 */}
+                      <div className="space-y-1.5">
+                        <input
+                          type="text"
+                          value={commentByReqId[req.id] ?? ''}
+                          onChange={(e) =>
+                            setCommentByReqId((prev) => ({ ...prev, [req.id]: e.target.value }))
+                          }
+                          maxLength={100}
+                          placeholder="💬 ひとことコメント（任意：空欄でもOK）"
+                          className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder:text-slate-500 outline-none focus:border-amber-400"
+                        />
+                        <div className="flex flex-wrap gap-1">
+                          {QUICK_COMMENTS.map((qc) => (
+                            <button
+                              key={qc}
+                              type="button"
+                              onClick={() => {
+                                sound.playTap();
+                                setCommentByReqId((prev) => ({ ...prev, [req.id]: qc }));
+                              }}
+                              className="px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-bold text-amber-200 active:scale-95 transition"
+                            >
+                              {qc}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
                       <div className="grid grid-cols-2 gap-2">
                         <button
                           onClick={() => handleDecision(req.id, 'approved')}
@@ -852,17 +890,24 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
                   {pastRequests.map((r) => (
                     <div
                       key={r.id}
-                      className="px-3 py-2 rounded-xl bg-slate-950/75 border border-slate-800 flex items-center justify-between text-xs"
+                      className="px-3 py-2 rounded-xl bg-slate-950/75 border border-slate-800 space-y-1 text-xs"
                     >
-                      <span className="text-slate-200 truncate">{r.title}</span>
-                      <span
-                        className={`text-[10px] font-black shrink-0 ml-2 ${
-                          r.status === 'rejected' ? 'text-rose-400' : 'text-emerald-300'
-                        }`}
-                      >
-                        {r.status === 'rejected' ? 'やりなおし' : '承認済'}
-                        {r.decidedBy ? `（${r.decidedBy}）` : ''}
-                      </span>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-slate-200 truncate">{r.title}</span>
+                        <span
+                          className={`text-[10px] font-black shrink-0 ${
+                            r.status === 'rejected' ? 'text-rose-400' : 'text-emerald-300'
+                          }`}
+                        >
+                          {r.status === 'rejected' ? 'やりなおし' : '承認済'}
+                          {r.decidedBy ? `（${r.decidedBy}）` : ''}
+                        </span>
+                      </div>
+                      {r.parentComment && (
+                        <div className="text-[11px] text-amber-200/90">
+                          💬「{r.parentComment}」
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>

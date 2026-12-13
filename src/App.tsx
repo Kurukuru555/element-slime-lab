@@ -80,6 +80,12 @@ export default function App() {
   const [tick, setTick] = useState(0);
   const [synthesisOutcome, setSynthesisOutcome] = useState<SynthesisOutcome | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [parentMessageCard, setParentMessageCard] = useState<{
+    approved: boolean;
+    from: string;
+    title: string;
+    comment: string;
+  } | null>(null);
 
   // Remote approval state
   const [pendingRemoteList, setPendingRemoteList] = useState<RemoteApprovalRequest[]>([]);
@@ -167,6 +173,7 @@ export default function App() {
     let approvedCount = 0;
     let lastApprovedTitle = '';
     let lastApprovedBy = 'おうちの人';
+    let lastApprovedComment = '';
 
     for (const req of readyToProcess) {
       processingIdsRef.current.add(req.id);
@@ -176,6 +183,7 @@ export default function App() {
         approvedCount += 1;
         lastApprovedTitle = req.title;
         if (req.decidedBy) lastApprovedBy = req.decidedBy;
+        if (req.parentComment) lastApprovedComment = req.parentComment;
         const p = req.payload ?? {};
 
         if (req.kind === 'mission') {
@@ -202,7 +210,16 @@ export default function App() {
       } else if (req.status === 'rejected') {
         sound.playError();
         const who = req.decidedBy || 'おうちの人';
-        showToast(`📣 ${who}より：「${req.title}」はもう一度チェックしてね！`);
+        if (req.parentComment) {
+          setParentMessageCard({
+            approved: false,
+            from: who,
+            title: req.title,
+            comment: req.parentComment,
+          });
+        } else {
+          showToast(`📣 ${who}より：「${req.title}」はもう一度チェックしてね！`);
+        }
       }
     }
 
@@ -219,6 +236,14 @@ export default function App() {
         colors: ['#22d3ee', '#34d399', '#facc15', '#f472b6'],
       });
       sound.playIsotopeFanfare();
+      if (lastApprovedComment) {
+        setParentMessageCard({
+          approved: true,
+          from: lastApprovedBy,
+          title: lastApprovedTitle,
+          comment: lastApprovedComment,
+        });
+      }
       showToast(
         approvedCount === 1
           ? `🎉 ${lastApprovedBy}から承認されたよ！「${lastApprovedTitle}」のごほうびGET！`
@@ -543,6 +568,55 @@ export default function App() {
           outcome={synthesisOutcome}
           onClose={() => setSynthesisOutcome(null)}
         />
+
+        {/* 親からのコメント付きお祝い／メッセージカード */}
+        {parentMessageCard && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
+            onClick={() => setParentMessageCard(null)}
+          >
+            <div
+              className={`w-full max-w-sm rounded-3xl p-5 border-2 shadow-2xl text-center space-y-3 ${
+                parentMessageCard.approved
+                  ? 'bg-gradient-to-b from-slate-900 to-emerald-950/90 border-amber-300 shadow-amber-400/25'
+                  : 'bg-gradient-to-b from-slate-900 to-rose-950/90 border-rose-400 shadow-rose-500/25'
+              }`}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="text-5xl">
+                {parentMessageCard.approved ? '🎉' : '📣'}
+              </div>
+              <div>
+                <div className="text-xs font-black text-amber-300">
+                  {parentMessageCard.from}からのメッセージ
+                </div>
+                <h3 className="text-base font-black text-white mt-0.5">
+                  {parentMessageCard.approved
+                    ? `「${parentMessageCard.title}」承認！`
+                    : `「${parentMessageCard.title}」をもういちど！`}
+                </h3>
+              </div>
+
+              <div className="p-4 rounded-2xl bg-slate-950/80 border border-amber-400/40 text-base font-black text-amber-100 leading-relaxed">
+                💬「{parentMessageCard.comment}」
+              </div>
+
+              <button
+                onClick={() => {
+                  sound.playTap();
+                  setParentMessageCard(null);
+                }}
+                className={`w-full py-3 rounded-2xl font-black text-sm active:scale-95 transition ${
+                  parentMessageCard.approved
+                    ? 'bg-gradient-to-r from-amber-400 to-emerald-400 text-slate-950'
+                    : 'bg-slate-800 text-white border border-slate-600'
+                }`}
+              >
+                {parentMessageCard.approved ? 'やったー！ありがとう！' : 'わかった！がんばる！'}
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* おや暗証番号ロック＆リモート送信モーダル */}
         <ParentPinModal
