@@ -155,8 +155,10 @@ export default function App() {
   const lastScaryLineIdxRef = useRef(-1);
   const activeTabRef = useRef<TabId>(activeTab);
   const timerRunningRef = useRef(false);
+  const goldRef = useRef(state.gold);
   activeTabRef.current = activeTab;
   timerRunningRef.current = state.studyTimer.isRunning || state.screenTimer.isRunning;
+  goldRef.current = state.gold;
   const [toast, setToast] = useState<string | null>(null);
   const [parentMessageCard, setParentMessageCard] = useState<{
     approved: boolean;
@@ -487,8 +489,15 @@ export default function App() {
         guard.lastPenaltyMinute = elapsedMin;
         saveGuard(guard);
 
-        const stolen = 10 + Math.floor(Math.random() * 41); // 10〜50G
-        deductGold(stolen);
+        const pct = 1 + Math.floor(Math.random() * 20); // 所持金の 1〜20%
+        const currentGold = goldRef.current;
+        const stolen =
+          currentGold > 0
+            ? Math.min(currentGold, Math.max(1, Math.round((currentGold * pct) / 100)))
+            : 0;
+        if (stolen > 0) {
+          deductGold(stolen);
+        }
         sound.playError();
 
         // 前回と違うランダムセリフを選ぶ
@@ -501,6 +510,7 @@ export default function App() {
         setScarySlimeAlert({
           isWarning: false,
           penaltyGold: stolen,
+          penaltyPercent: pct,
           minutesOpen: elapsedMin,
           message: SCARY_SLIME_PENALTY_LINES[idx],
         });

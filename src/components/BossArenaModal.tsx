@@ -120,7 +120,7 @@ export const BossArenaModal: React.FC<BossArenaModalProps> = ({
   if (!open) return null;
 
   const handleStartBattle = (boss: BossMaster) => {
-    if (rank.current.level < boss.unlockLevel) {
+    if (rank.current.level < boss.unlockLevel || state.defeatedBosses.includes(boss.id)) {
       sound.playError();
       return;
     }
@@ -425,7 +425,7 @@ export const BossArenaModal: React.FC<BossArenaModalProps> = ({
               {BOSSES.map((boss) => {
                 const unlocked = rank.current.level >= boss.unlockLevel;
                 const defeated = state.defeatedBosses.includes(boss.id);
-                const canFight = unlocked && (remainingToday > 0 || ticketsOwned > 0);
+                const canFight = unlocked && !defeated && (remainingToday > 0 || ticketsOwned > 0);
                 const ratio = labStats.total / Math.max(1, boss.recommendedPower);
                 const chanceHint =
                   ratio >= 1.25
@@ -483,7 +483,7 @@ export const BossArenaModal: React.FC<BossArenaModalProps> = ({
                       </div>
                       <div className="text-[10px] text-slate-400 flex items-center gap-2 mt-0.5">
                         <span>推奨パワー {boss.recommendedPower.toLocaleString()}</span>
-                        {unlocked && (
+                        {unlocked && !defeated && (
                           <span className={`font-black ${chanceHint.cls}`}>{chanceHint.label}</span>
                         )}
                       </div>
@@ -494,12 +494,16 @@ export const BossArenaModal: React.FC<BossArenaModalProps> = ({
                       disabled={!canFight}
                       onClick={() => handleStartBattle(boss)}
                       className={`px-3 py-2 rounded-xl font-black text-xs shrink-0 transition active:scale-95 ${
-                        canFight
+                        defeated
+                          ? 'bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 cursor-not-allowed'
+                          : canFight
                           ? 'bg-gradient-to-r from-rose-500 to-amber-400 text-slate-950 shadow'
                           : 'bg-slate-800 text-slate-500 cursor-not-allowed'
                       }`}
                     >
-                      {!unlocked
+                      {defeated
+                        ? '👑 撃破済'
+                        : !unlocked
                         ? `Lv.${boss.unlockLevel}`
                         : remainingToday > 0
                         ? '戦う！'

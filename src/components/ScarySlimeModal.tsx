@@ -4,6 +4,7 @@ import { AlertTriangle, Coins, EyeOff } from 'lucide-react';
 export interface ScarySlimeAlert {
   isWarning: boolean;
   penaltyGold: number;
+  penaltyPercent?: number;
   minutesOpen: number;
   message: string;
 }
@@ -36,10 +37,21 @@ export const ScarySlimeModal: React.FC<ScarySlimeModalProps> = ({ alert, onClose
         </div>
 
         {/* ゴールド減少バッジ */}
-        {!alert.isWarning && alert.penaltyGold > 0 && (
-          <div className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-2xl bg-rose-600/35 border border-rose-400 text-rose-100 font-black text-lg tabular-nums shadow">
-            <Coins className="w-5 h-5 text-amber-300" />
-            <span>-{alert.penaltyGold} G 奪われた！！</span>
+        {!alert.isWarning && (
+          <div className="inline-flex flex-col items-center gap-0.5 px-4 py-1.5 rounded-2xl bg-rose-600/35 border border-rose-400 text-rose-100 font-black tabular-nums shadow">
+            <div className="flex items-center gap-1.5 text-lg">
+              <Coins className="w-5 h-5 text-amber-300" />
+              <span>
+                {alert.penaltyGold > 0
+                  ? `-${alert.penaltyGold.toLocaleString()} G 奪われた！！`
+                  : '0 G（もうスッカラカンだ…！）'}
+              </span>
+            </div>
+            {alert.penaltyGold > 0 && alert.penaltyPercent !== undefined && (
+              <span className="text-[11px] font-bold text-amber-200">
+                （所持金の {alert.penaltyPercent}% 没収！）
+              </span>
+            )}
           </div>
         )}
 
