@@ -949,18 +949,41 @@ export function useGameState() {
     }));
   }, []);
 
-  const recordBossBattleResult = useCallback(
+  const consumeBossBattleEntry = useCallback(() => {
+    const today = getTodayKey();
+    const usedToday = state.bossBattleDate === today ? state.bossBattlesToday : 0;
+    const useTicket = usedToday >= MAX_BOSS_BATTLES_PER_DAY;
+    const ticketsOwned = state.battleTickets ?? 0;
+
+    if (useTicket && ticketsOwned <= 0) {
+      return { allowed: false, usedTicket: false };
+    }
+
+    setState((prev) => {
+      const prevTodayUsed = prev.bossBattleDate === today ? prev.bossBattlesToday : 0;
+      const consumingTicket = prevTodayUsed >= MAX_BOSS_BATTLES_PER_DAY;
+      if (consumingTicket && (prev.battleTickets ?? 0) <= 0) {
+        return prev;
+      }
+      return {
+        ...prev,
+        bossBattleDate: today,
+        bossBattlesToday: consumingTicket ? prevTodayUsed : prevTodayUsed + 1,
+        battleTickets: consumingTicket
+          ? Math.max(0, (prev.battleTickets ?? 0) - 1)
+          : (prev.battleTickets ?? 0),
+      };
+    });
+
+    return { allowed: true, usedTicket: useTicket };
+  }, [state.bossBattleDate, state.bossBattlesToday, state.battleTickets]);
+
+  const claimBossBattleReward = useCallback(
     (bossId: string, won: boolean) => {
       const boss = BOSSES.find((b) => b.id === bossId);
-      const today = getTodayKey();
-      const usedToday = state.bossBattleDate === today ? state.bossBattlesToday : 0;
-      const useTicket = usedToday >= MAX_BOSS_BATTLES_PER_DAY;
-      const ticketsOwned = state.battleTickets ?? 0;
-
-      if (!boss || (useTicket && ticketsOwned <= 0)) {
+      if (!boss) {
         return {
           allowed: false,
-          usedTicket: false,
           isFirstClear: false,
           goldGained: 0,
           xpGained: 0,
@@ -974,8 +997,6 @@ export function useGameState() {
       const elementsGained = isFirstClear ? boss.firstClearElements : {};
 
       setState((prev) => {
-        const prevTodayUsed = prev.bossBattleDate === today ? prev.bossBattlesToday : 0;
-        const consumingTicket = prevTodayUsed >= MAX_BOSS_BATTLES_PER_DAY;
         const nextElements = { ...prev.elements };
         const nextDiscovered = new Set(prev.discoveredElements);
         (Object.entries(elementsGained) as [ElementId, number][]).forEach(([id, count]) => {
@@ -997,17 +1018,12 @@ export function useGameState() {
           elements: nextElements,
           discoveredElements: Array.from(nextDiscovered),
           defeatedBosses: nextDefeated,
-          bossBattleDate: today,
-          bossBattlesToday: consumingTicket ? prevTodayUsed : prevTodayUsed + 1,
-          battleTickets: consumingTicket
-            ? Math.max(0, (prev.battleTickets ?? 0) - 1)
-            : (prev.battleTickets ?? 0),
         };
       });
 
-      return { allowed: true, usedTicket: useTicket, isFirstClear, goldGained, xpGained, elementsGained };
+      return { allowed: true, isFirstClear, goldGained, xpGained, elementsGained };
     },
-    [state.bossBattleDate, state.bossBattlesToday, state.battleTickets, state.defeatedBosses]
+    [state.defeatedBosses]
   );
 
   const deductGold = useCallback((amount: number) => {
@@ -1118,7 +1134,8 @@ export function useGameState() {
     buyElement,
     rollElementGacha,
     recordElementQuizResult,
-    recordBossBattleResult,
+    consumeBossBattleEntry,
+    claimBossBattleReward,
     rewardQuizCorrect,
     deductGold,
     claimAchievement,

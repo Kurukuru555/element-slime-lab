@@ -37,14 +37,16 @@ export interface BossRewardResult {
 interface BossArenaModalProps {
   open: boolean;
   state: GameState;
-  onRecordBattle: (bossId: string, won: boolean) => BossRewardResult;
+  onStartBattleEntry: () => { allowed: boolean; usedTicket: boolean };
+  onClaimBattleReward: (bossId: string, won: boolean) => BossRewardResult;
   onClose: () => void;
 }
 
 export const BossArenaModal: React.FC<BossArenaModalProps> = ({
   open,
   state,
-  onRecordBattle,
+  onStartBattleEntry,
+  onClaimBattleReward,
   onClose,
 }) => {
   const [activeBoss, setActiveBoss] = useState<BossMaster | null>(null);
@@ -52,6 +54,7 @@ export const BossArenaModal: React.FC<BossArenaModalProps> = ({
   const [shownSteps, setShownSteps] = useState(0);
   const [battleDone, setBattleDone] = useState(false);
   const [reward, setReward] = useState<BossRewardResult | null>(null);
+  const rewardClaimedRef = useRef(false);
   const logRef = useRef<HTMLDivElement | null>(null);
 
   const labStats = useMemo(
@@ -66,8 +69,10 @@ export const BossArenaModal: React.FC<BossArenaModalProps> = ({
 
   // Finish battle & grant rewards once all steps are revealed
   const finishBattle = (sim: BattleSimulationResult, boss: BossMaster) => {
+    if (rewardClaimedRef.current) return;
+    rewardClaimedRef.current = true;
     setBattleDone(true);
-    const res = onRecordBattle(boss.id, sim.won);
+    const res = onClaimBattleReward(boss.id, sim.won);
     setReward(res);
     if (sim.won) {
       sound.playPerfectScoreFanfare();
@@ -123,7 +128,14 @@ export const BossArenaModal: React.FC<BossArenaModalProps> = ({
       sound.playError();
       return;
     }
+    // 途中離脱による回数リセットを防ぐため、開始した瞬間に挑戦回数（またはチケット）を消費！
+    const entry = onStartBattleEntry();
+    if (!entry.allowed) {
+      sound.playError();
+      return;
+    }
     sound.playSelectElement();
+    rewardClaimedRef.current = false;
     const sim = simulateBossBattle(labStats, boss);
     setActiveBoss(boss);
     setBattleSim(sim);

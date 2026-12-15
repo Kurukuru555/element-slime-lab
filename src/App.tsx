@@ -115,7 +115,8 @@ export default function App() {
     buyElement,
     rollElementGacha,
     recordElementQuizResult,
-    recordBossBattleResult,
+    consumeBossBattleEntry,
+    claimBossBattleReward,
     deductGold,
     claimAchievement,
     debugRefillAllElements,
@@ -1040,7 +1041,8 @@ export default function App() {
         <BossArenaModal
           open={bossArenaOpen}
           state={state}
-          onRecordBattle={recordBossBattleResult}
+          onStartBattleEntry={consumeBossBattleEntry}
+          onClaimBattleReward={claimBossBattleReward}
           onClose={() => setBossArenaOpen(false)}
         />
 
